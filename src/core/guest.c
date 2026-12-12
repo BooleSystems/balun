@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* balun/src/core/guest.c - a BooleOS program's memory, start and end.
+ *
+ * The program's segments and its 8 KB stack are mapped at the addresses the
+ * BooleOS loader uses (kernel/exec.c), so the binary runs unchanged. The
+ * host maps them (host_map_fixed) and runs the code (host_guest_enter);
+ * this file decides what goes where and checks the guest's pointers the
+ * way the kernel's user_ptr_valid() does.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "balun.h"
+
+gproc_t g_self;
+
+/* ── guest memory map ─────────────────────────────────────────── */
+#define MAX_REGIONS (ELF_MAX_PHNUM + 2)
+typedef struct { uint32_t start, end; } region_t;   /* page aligned, end exclusive */
+static region_t g_reg[MAX_REGIONS];
+static int g_nreg;
+
+static int page_mapped(uint32_t page) {
+    for (int i = 0; i < g_nreg; i++)
+        if (page >= g_reg[i].start && page < g_reg[i].end) return 1;
+    return 0;
+}
+
+int guest_ptr_valid(uint32_t addr, uint32_t len) {
+    if (len == 0) return 0;
+    if (addr + len < addr) return 0;
+    uint32_t page = addr & ~0xFFFu, last = (addr + len - 1) & ~0xFFFu;
+    for (;;) {
+        if (!page_mapped(page)) return 0;
+        if (page == last) break;
+        page += 0x1000u;
+    }
+    return 1;
+}
+
+int guest_str(uint32_t addr, char *buf, uint32_t max) {
+    uint32_t i;
+    for (i = 0; i < max - 1; i++) {
+        if (!page_mapped((addr + i) & ~0xFFFu)) return -1;
+        char c = *(const char *)(uintptr_t)(addr + i);
+        buf[i] = c;
+        if (c == '\0') break;
+    }
+    buf[i] = '\0';
+    return 0;
+}
+
+static int map_range(uint32_t start, uint32_t end) {
+    if (start >= end) return 0;
+    if (g_nreg >= MAX_REGIONS) return -1;
+    if (host_map_fixed(start, end - start) < 0) return -1;
+    g_reg[g_nreg].start = start;
+    g_reg[g_nreg].end = end;
+    g_nreg++;
+    return 0;
+}
+
+void guest_unmap_all(void) {
+    for (int i = 0; i < g_nreg; i++)
+        host_unmap(g_reg[i].start, g_reg[i].end - g_reg[i].start);
+    g_nreg = 0;
+}
+
+int guest_load(const uint8_t *data, uint32_t size, const elf_info_t *info, uint32_t *entry) {
+    (void)size;
+    guest_unmap_all();
+    for (int s = 0; s < info->nseg; s++) {
+        const seg_t *sg = &info->seg[s];
+        uint32_t ps = sg->vaddr & ~0xFFFu;
+        uint32_t pe = (sg->vaddr + sg->memsz + 0xFFFu) & ~0xFFFu;
+        /* map the pages no earlier segment has mapped, in runs (two
+           segments may share a page, like in the kernel's loader) */
+        uint32_t run = 0;
+        int in_run = 0;
+        for (uint32_t pg = ps; pg <= pe; pg += 0x1000u) {
+            int need = (pg < pe) && !page_mapped(pg);
+            if (need && !in_run) { run = pg; in_run = 1; }
+            if (!need && in_run) {
+                if (map_range(run, pg) < 0) return -1;
+                in_run = 0;
+            }
+            if (pg == pe) break;
+        }
+        memcpy((void *)(uintptr_t)sg->vaddr, data + sg->offset, sg->filesz);
+    }
+    if (map_range(USER_STACK_VIRT, USER_STACK_VIRT + USER_STACK_SIZE) < 0) return -1;
+    /* what this program costs the BooleOS page allocator, for meminfo */
+    uint32_t pages = 0;
+    for (int i = 0; i < g_nreg; i++) pages += (g_reg[i].end - g_reg[i].start) >> 12;
+    proc_ent_t *me = ptab_self();
+    if (me) me->pages = pages;
+    *entry = info->entry;
+    return 0;
+}
+
+/* ── start, fault, exit ───────────────────────────────────────── */
+void guest_start(const uint8_t *data, uint32_t size, const elf_info_t *info) {
+    uint32_t entry;
+    if (guest_load(data, size, info, &entry) < 0) {
+        balun_err("could not map %s at its addresses\n", g_self.name);
+        host_exit(BALUN_EXIT_LOAD);
+    }
+    host_guest_enter(entry, USER_STACK_VIRT + USER_STACK_SIZE);
+}
+
+/* A CPU exception in user code halts BooleOS (the crash screen): the
+   session ends. */
+void core_guest_fault(const char *what, uint32_t eip, uint32_t addr, int code) {
+    proc_ent_t *me = ptab_self();
+    balun_err("%s (pid %u) crashed: %s, eip=0x%08x, address=0x%08x\n",
+              g_self.name, me ? me->pid : 0, what, eip, addr);
+    session_end(code);
+}
+
+void guest_exit(int code) {
+    fs_close_all();
+    proc_ent_t *me = ptab_self();
+    if (me) ptab_release(me);
+    host_exit(code);
+}

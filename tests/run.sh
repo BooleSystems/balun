@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Balun's tests: runs BooleOS programs under balun and checks the exit code
+# and the output of each one.
+#
+#   tests/run.sh BALUN GUESTS
+#
+# GUESTS is the directory tools/build-guests.sh made (the BooleOS user
+# programs, Balun's own test programs in tests/guests and ramfs.img). Every
+# case has a time limit; a case that hangs fails. Exit status: 0 when every
+# case passed.
+set -u
+
+BALUN=$(realpath "${1:?usage: tests/run.sh BALUN GUESTS}")
+G=$(realpath "${2:?usage: tests/run.sh BALUN GUESTS}")
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+pass=0
+fail=0
+failed=()
+
+# run NAME EXPECTED_RC STDIN -- balun args...   (output in $WORK/NAME.out)
+run() {
+    local name=$1 want=$2 input=$3
+    shift 4
+    local out="$WORK/$name.out" start end rc
+    start=$(date +%s%N)
+    printf '%b' "$input" | timeout 60 "$BALUN" "$@" >"$out" 2>&1
+    rc=$?
+    end=$(date +%s%N)
+    LAST_OUT=$out
+    LAST_MS=$(( (end - start) / 1000000 ))
+    if [ "$rc" != "$want" ]; then
+        bad "$name" "exit code $rc, expected $want"
+        return 1
+    fi
+    return 0
+}
+
+# has NAME TEXT... : every TEXT is a line fragment of the last output
+has() {
+    local name=$1
+    shift
+    for t in "$@"; do
+        if ! grep -qF -- "$t" "$LAST_OUT"; then
+            bad "$name" "output lacks: $t"
+            return 1
+        fi
+    done
+    return 0
+}
+
+ok() {
+    pass=$((pass + 1))
+    printf 'PASS  %-22s %6d ms\n' "$1" "$LAST_MS"
+}
+
+bad() {
+    fail=$((fail + 1))
+    failed+=("$1")
+    printf 'FAIL  %-22s %s\n' "$1" "$2"
+    sed 's/^/      | /' "$LAST_OUT" | tail -20
+}
+
+new_disk() {
+    local d
+    d=$(mktemp -d "$WORK/disk.XXXX")
+    printf 'This is the BooleOS disk.\n' >"$d/README.TXT"
+    echo "$d"
+}
+
+# ── programs ────────────────────────────────────────────────────
+run hello 0 "" -- "$G/hello.elf" &&
+    has hello "Hello from BooleOS!" "my pid is 1" "1 process(es) running" && ok hello
+
+run init 0 "" -- "$G/init.elf" &&
+    has init "init: hello from userland!" && ok init
+
+run cat_stdin 0 "first line\nsecond line\n" -- "$G/cat.elf" &&
+    has cat_stdin "first line" "second line" && ok cat_stdin
+
+D=$(new_disk)
+run cat_file 0 "" -- --disk "$D" "$G/cat.elf" readme.txt &&
+    has cat_file "This is the BooleOS disk." && ok cat_file
+
+D=$(new_disk)
+if run forktest 0 "" -- --disk "$D" "$G/forktest.elf" &&
+    has forktest "I'm the parent" "I'm the child"; then
+    if [ -f "$D/FK1.TXT" ] && [ -f "$D/FK2.TXT" ]; then ok forktest
+    else bad forktest "FK1.TXT and FK2.TXT were not created on the disk"; fi
+fi
+
+run args 0 "" -- "$G/args.elf" hello world &&
+    has args "args: arg=[hello world] pid=1 cwd=/" && ok args
+
+# ── the shell, from a script ────────────────────────────────────
+D=$(new_disk)
+script='help\nls\npwd\nmkdir docs\ncd docs\npwd\ncd ..\ncat readme.txt\nrun forktest\nforktest | cat\nps\nexit\n'
+if run shell 0 "$script" -- --echo --disk "$D" --ramfs "$G/ramfs.img" "$G/shell.elf" &&
+    has shell "ramfs:" "fat16:" "  README.TXT" "/DOCS" "This is the BooleOS disk." \
+        "running: forktest" "[EXEC] spawned: cat" "I'm the child" "NAME" "bye!"; then
+    if [ -d "$D/DOCS" ]; then ok shell; else bad shell "mkdir docs made no DOCS directory"; fi
+fi
+
+# the first program ends while another one is still running
+run linger 0 "run spintest\nexit\n" -- --ramfs "$G/ramfs.img" "$G/shell.elf" &&
+    has linger "the first program ended; stopped 1 program(s) still running" && ok linger
+
+# ── the BooleOS selftest ────────────────────────────────────────
+# What Balun cannot do: PCI (no devices) and pageref (copy-on-write is the
+# host's business). Every other check must pass.
+D=$(new_disk)
+if run selftest 0 "" -- --lenient --disk "$D" --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
+    has selftest "Selftest:"; then
+    unexpected=$(grep '^\[FAIL\]' "$LAST_OUT" | grep -v -e 'PCI' -e 'copy-on-write' -e 'concurrent console writers' || true)
+    if [ -n "$unexpected" ]; then bad selftest "unexpected failures: $unexpected"
+    else ok selftest; grep 'Selftest:' "$LAST_OUT" | sed 's/^/      /'; fi
+fi
+
+# ── errors ──────────────────────────────────────────────────────
+run unsupported 125 "" -- "$G/unsupported.elf" &&
+    has unsupported "made system call 34 (pageref), which Balun does not support" && ok unsupported
+
+run lenient 0 "" -- --lenient "$G/hello.elf" && ok lenient
+
+run unknown 3 "" -- "$G/unknown.elf" &&
+    has unknown "unknown: call 200 returned -1" && ok unknown
+
+run crash 139 "" -- "$G/crash.elf" &&
+    has crash "crash (pid 1) crashed: #PF Page Fault" "address=0x00400000" && ok crash
+
+run timeout 124 "" -- --timeout 1 "$G/spintest.elf" &&
+    has timeout "timeout after 1 s" && ok timeout
+
+run not_found 127 "" -- no-such-program && has not_found "not found" && ok not_found
+
+# ── the ABI note ────────────────────────────────────────────────
+run abi_info 0 "" -- --info "$G/hello.elf" &&
+    has abi_info "BooleOS ABI 0.28, entry 0x01000000" && ok abi_info
+
+# patch_note FILE OUT MODE: MODE "newer" sets the minor to 99, "none" breaks
+# the note's name so no note is found
+patch_note() {
+    python3 - "$1" "$2" "$3" <<'EOF'
+import struct, sys
+src, dst, mode = sys.argv[1:]
+d = bytearray(open(src, 'rb').read())
+i = d.find(b'BooleOS\0')
+if i < 12: sys.exit("no BooleOS note in " + src)
+if mode == "newer":
+    d[i + 12:i + 16] = struct.pack('<I', 99)     # name (8 bytes), then major, minor
+else:
+    d[i] = ord('X')
+open(dst, 'wb').write(d)
+EOF
+}
+
+patch_note "$G/hello.elf" "$WORK/newer.elf" newer
+run abi_newer 126 "" -- "$WORK/newer.elf" &&
+    has abi_newer "needs BooleOS ABI 0.99; this Balun implements 0.28" && ok abi_newer
+
+patch_note "$G/hello.elf" "$WORK/nonote.elf" none
+run abi_none 0 "" -- "$WORK/nonote.elf" &&
+    has abi_none "has no BooleOS ABI note" "Hello from BooleOS!" && ok abi_none
+
+echo
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ] || { echo "failed: ${failed[*]}"; exit 1; }

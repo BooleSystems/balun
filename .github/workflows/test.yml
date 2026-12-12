@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds Balun and the BooleOS user programs from BooleOS's nightly branch,
+# checks that Balun's copy of the ABI still matches BooleOS, and runs the
+# tests. The daily run catches a BooleOS change that Balun has to follow.
+name: test
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out BooleOS (nightly)
+        uses: actions/checkout@v4
+        with:
+          repository: BooleSystems/BooleOS
+          ref: nightly
+          path: booleos
+
+      - name: Install the 32-bit toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib python3
+
+      - name: Build Balun
+        run: make clean && make
+
+      - name: Compare the ABI with BooleOS
+        run: tools/check-abi.sh booleos
+
+      - name: Build the BooleOS programs
+        run: make guests BOOLEOS=booleos
+
+      - name: Run the tests
+        run: make test

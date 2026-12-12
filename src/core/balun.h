@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* balun/src/core/balun.h - the BooleOS side of Balun: shared declarations.
+ * Nothing here depends on the host; the host's half is ../host.h. */
+#ifndef BALUN_H
+#define BALUN_H
+
+#include <stdint.h>
+#include <stddef.h>
+#include "abi.h"
+#include "../host.h"
+
+#define BALUN_VERSION "0.1.0"
+
+/* Exit codes of the balun command itself (not of the guest). */
+#define BALUN_EXIT_UNSUPPORTED 125  /* the guest made a call Balun does not implement */
+#define BALUN_EXIT_LOAD        126  /* the program could not be loaded */
+#define BALUN_EXIT_NOT_FOUND   127  /* the program was not found */
+#define BALUN_EXIT_TIMEOUT     124  /* --timeout expired */
+
+/* ── options (main.c) ─────────────────────────────────────────── */
+typedef struct {
+    const char *disk_dir;    /* host directory standing in for the FAT16 disk; NULL = no disk */
+    const char *ramfs;       /* ramfs: a ramfs.img file or a directory; NULL = none */
+    int  verbose;            /* the serial log (and Balun's notes) on stderr */
+    int  lenient;            /* an unsupported call returns -1 instead of stopping */
+    int  ansi;               /* console escapes: 1 on, 0 off */
+    int  echo;               /* echo typed input: 1 on, 0 off (default: on if stdin is a terminal) */
+} balun_opts_t;
+extern balun_opts_t g_opts;
+
+/* ── ELF (elf.c) ──────────────────────────────────────────────── */
+#define ABI_OK        0
+#define ABI_OK_OLDER  1
+#define ABI_NO_NOTE   2
+#define ABI_TOO_NEW  -1
+#define ABI_BAD      -4
+
+typedef struct {
+    uint32_t vaddr, memsz, filesz, offset;
+} seg_t;
+
+typedef struct {
+    uint32_t entry;
+    int      nseg;
+    seg_t    seg[ELF_MAX_PHNUM];
+    int      abi;                /* ABI_* */
+    uint32_t abi_major, abi_minor;
+} elf_info_t;
+
+/* Checks an image the way the BooleOS loader does (elf_load + elf_abi_check).
+   0 on success with *info filled, -1 if it is not a loadable program. */
+int  elf_parse(const uint8_t *data, uint32_t size, elf_info_t *info);
+int  elf_abi(const uint8_t *data, uint32_t size, uint32_t *maj, uint32_t *min);
+
+/* ── guest memory (guest.c) ───────────────────────────────────── */
+/* 1 if every byte of [addr, addr+len) is mapped guest memory, like the
+   kernel's user_ptr_valid(); len 0 is not valid. */
+int  guest_ptr_valid(uint32_t addr, uint32_t len);
+/* Copies a NUL-terminated guest string, at most max-1 characters, like the
+   kernel's copy_user_str(). -1 if a byte is not mapped. */
+int  guest_str(uint32_t addr, char *buf, uint32_t max);
+
+/* ── processes (proc.c) ───────────────────────────────────────── */
+typedef struct {
+    int      used;
+    host_pid_t host_pid;                /* 0 while it is being started */
+    uint32_t pid;                       /* the pid the guest sees */
+    char     name[PROCESS_NAME_MAX];
+    char     cwd[GETCWD_MAX];           /* for rmdir's "some process's cwd" check */
+    uint64_t open_id[FD_PER_PROC][2];   /* disk files open in it (host ids), for unlink */
+    uint32_t runs;                      /* calls made, shown by ps */
+    int      waiting;                   /* in wait/read: shown as blocked */
+    uint32_t pages;                     /* 4 KB pages its program and stack use, for meminfo */
+} proc_ent_t;
+
+typedef struct {
+    volatile int lock;
+    host_pid_t supervisor;
+    uint32_t next_pid;
+    int      end_code;                  /* exit code asked for by shutdown / a crash */
+    int      ending;
+    uint64_t start_ns;                  /* uptime() counts from here */
+    char     exec_arg[EXEC_ARG_MAX];    /* one global in the kernel too (syscall.c) */
+    int      raw_mode_pid;              /* likewise: -1 = nobody */
+    proc_ent_t p[PROCESS_MAX];
+} proc_table_t;
+extern proc_table_t *g_ptab;
+
+void      ptab_init(void);
+void      ptab_lock(void);
+void      ptab_unlock(void);
+proc_ent_t *ptab_self(void);
+proc_ent_t *ptab_by_pid(uint32_t pid);   /* only a live one */
+int       ptab_alive(proc_ent_t *e);
+/* Reserves an entry for a new process (fork/exec) before the host fork, so a
+   full table fails the call cleanly. Returns the entry, or NULL. */
+proc_ent_t *ptab_reserve(const char *name);
+void      ptab_release(proc_ent_t *e);
+int       ptab_count(void);
+/* Ends the whole session (shutdown, reboot, a crash): every guest is killed
+   and balun exits with code. Does not return. */
+void      session_end(int code) __attribute__((noreturn));
+
+/* ── per-process guest state (guest.c / sys.c) ────────────────── */
+typedef struct {
+    char     name[PROCESS_NAME_MAX];
+    int      stdin_redirect;     /* guest fd, or -1 */
+    int      stdout_redirect;
+} gproc_t;
+extern gproc_t g_self;
+
+/* Loads a program into this (fresh or forked) process and returns its entry
+   point; the caller jumps to it. -1 on failure (already reported). */
+int  guest_load(const uint8_t *data, uint32_t size, const elf_info_t *info, uint32_t *entry);
+/* The first guest: called in the child of the supervisor, does not return. */
+void guest_start(const uint8_t *data, uint32_t size, const elf_info_t *info) __attribute__((noreturn));
+/* Drops the current program's memory (exec in a forked child). */
+void guest_unmap_all(void);
+/* Leaves the guest process with code; the supervisor reaps it. */
+void guest_exit(int code) __attribute__((noreturn));
+
+/* ── system calls (sys.c) ─────────────────────────────────────── */
+/* core_syscall() (host.h) handles one call */
+const char *sys_name(uint32_t num);
+
+/* ── filesystem (fs.c) ────────────────────────────────────────── */
+enum { FD_FREE = 0, FD_RAMFS, FD_DISK, FD_PIPE_R, FD_PIPE_W };
+typedef struct {
+    int      kind;
+    host_file_t hf;              /* disk file or pipe end */
+    uint32_t pos;
+    const uint8_t *data;         /* ramfs file */
+    uint32_t size;
+    uint64_t id[2];              /* disk file: host identity */
+} gfd_t;
+extern gfd_t g_fds[FD_PER_PROC];
+
+void fs_init(void);              /* loads the ramfs */
+extern char g_cwd[GETCWD_MAX];   /* guest path, "/" or "/FOO/BAR" (8.3, uppercase) */
+/* Finds a program or file the way vfs_open() does: ramfs first (exact name),
+   then the disk relative to the cwd. Reads it whole into a malloc'd buffer.
+   0 ok, -1 not found, -2 too large / unreadable. */
+int  fs_read_whole(const char *name, uint8_t **data, uint32_t *size);
+int  fs_open(const char *name);              /* guest fd or -1 */
+int  fs_create(const char *name);
+int  fs_close(int gfd);
+void fs_close_all(void);
+int  fs_read(gfd_t *f, void *buf, uint32_t len);
+int  fs_write(gfd_t *f, const void *buf, uint32_t len);
+int  fs_write_all(gfd_t *f, const void *buf, uint32_t len);
+gfd_t *fs_get(uint32_t gfd);                 /* NULL if not open */
+int  fs_alloc(void);                         /* a free table index, or -1 */
+int  fs_readdir(const char *path);
+int  fs_mkdir(const char *path);
+int  fs_unlink(const char *path, int is_dir);
+int  fs_chdir(const char *path);
+int  fs_pipe(int fds[2]);
+void fs_register_open(void);                 /* refreshes this process's open-file list */
+const char *fs_ramfs_name(int i, uint32_t *size);   /* i-th ramfs entry, NULL past the end */
+
+/* ── console (console.c) ──────────────────────────────────────── */
+void con_init(void);
+void con_restore(void);
+void con_write(const char *buf, uint32_t len);
+void con_puts(const char *s);
+void con_put_dec(uint32_t v);
+void con_put_hex(uint32_t v);
+void con_color(unsigned fg, unsigned bg);
+void con_gotoxy(unsigned col, unsigned row);
+void con_clear(void);
+/* fd 0 keyboard read, BooleOS rules: echo (unless raw), backspace, stops
+   after '\n'. Returns bytes, 0 when the host input has ended. */
+int  con_read_line(char *buf, uint32_t len, int raw);
+uint32_t con_read_raw(void);                 /* scancode|ctrl<<8|shift<<9 */
+int  con_input_event(input_event_t *ev, unsigned flags);
+void con_flush_input(void);
+
+/* serial log: stderr, only with -v */
+void serial_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+/* Balun's own errors: always on stderr */
+void balun_err(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+#endif

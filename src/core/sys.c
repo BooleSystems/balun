@@ -1,0 +1,520 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* balun/src/core/sys.c - the BooleOS system calls, answered on the host.
+ *
+ * Each call follows what kernel/syscall.c does in BooleOS 0.28: the same
+ * argument checks, the same return values, the same text on the console.
+ * Where Linux has no counterpart (PCI, USB, network, framebuffer) the call
+ * answers like a BooleOS machine without that hardware does. A call Balun
+ * cannot answer truthfully at all (SYS_PAGEREF) is "unsupported": Balun
+ * says which call it was and stops, unless --lenient is given.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "balun.h"
+
+#define ERR ((uint32_t)-1)
+
+/* VGA colours used by the kernel's own messages */
+#define C_CYAN        3
+#define C_LIGHT_GREY  7
+#define C_LIGHT_GREEN 10
+#define C_LIGHT_RED   12
+#define C_BLACK       0
+
+static const char *const g_names[SYS_COUNT] = {
+    [SYS_WRITE] = "write", [SYS_EXIT] = "exit", [SYS_YIELD] = "yield",
+    [SYS_GETPID] = "getpid", [SYS_READ] = "read", [SYS_UPTIME] = "uptime",
+    [SYS_MEMINFO] = "meminfo", [SYS_PS] = "ps", [SYS_KILL] = "kill",
+    [SYS_EXEC] = "exec", [SYS_OPEN] = "open", [SYS_CLOSE] = "close",
+    [SYS_READ_RAW] = "read_raw", [SYS_GOTOXY] = "gotoxy", [SYS_CLEAR] = "clear",
+    [SYS_GETARG] = "getarg", [SYS_KBD_FLUSH] = "kbd_flush",
+    [SYS_SETCOLOR] = "setcolor", [SYS_SET_RAW_MODE] = "set_raw_mode",
+    [SYS_WAIT] = "wait", [SYS_READDIR] = "readdir", [SYS_WRITE_FILE] = "write_file",
+    [SYS_CREATE] = "create", [SYS_PCI_LIST] = "pci_list", [SYS_FORK] = "fork",
+    [SYS_CHDIR] = "chdir", [SYS_MKDIR] = "mkdir", [SYS_PIPE] = "pipe",
+    [SYS_EXEC_PIPE] = "exec_pipe", [SYS_GETCWD] = "getcwd", [SYS_REBOOT] = "reboot",
+    [SYS_SHUTDOWN] = "shutdown", [SYS_PCI_FIND] = "pci_find", [SYS_PAGEREF] = "pageref",
+    [SYS_UNLINK] = "unlink", [SYS_RMDIR] = "rmdir", [SYS_PING] = "ping",
+    [SYS_USB_LIST] = "usb_list", [SYS_INPUT_EVENT] = "input_event",
+    [SYS_FB_INFO] = "fb_info", [SYS_FB_TAKE] = "fb_take", [SYS_FB_BLIT] = "fb_blit",
+};
+
+const char *sys_name(uint32_t num) {
+    if (num < SYS_COUNT && g_names[num]) return g_names[num];
+    return "unknown";
+}
+
+static uint32_t my_pid(void) {
+    proc_ent_t *me = ptab_self();
+    return me ? me->pid : 0;
+}
+
+static void set_waiting(int on) {
+    proc_ent_t *me = ptab_self();
+    if (me) me->waiting = on;
+}
+
+static int put_u32(uint32_t uaddr, uint32_t v) {
+    if (!guest_ptr_valid(uaddr, 4)) return -1;
+    memcpy((void *)(uintptr_t)uaddr, &v, 4);
+    return 0;
+}
+
+/* copy_user_str() of the kernel: 63 characters at most, -1 on a bad page */
+static int user_str(uint32_t uaddr, char out[USER_STR_MAX]) {
+    if (!uaddr) return -1;
+    return guest_str(uaddr, out, USER_STR_MAX);
+}
+
+/* ── unsupported calls ────────────────────────────────────────── */
+static uint32_t unsupported(uint32_t num) {
+    balun_err("%s (pid %u) made system call %u (%s), which Balun does not support%s\n",
+              g_self.name, my_pid(), num, sys_name(num),
+              g_opts.lenient ? "; returned -1 (--lenient)" : "");
+    if (g_opts.lenient) return ERR;
+    session_end(BALUN_EXIT_UNSUPPORTED);
+}
+
+/* ── console write / read ─────────────────────────────────────── */
+static uint32_t sys_write(uint32_t fd, uint32_t buf, uint32_t len) {
+    if (!buf) return ERR;
+    if (len == 0) return 0;
+    if (!guest_ptr_valid(buf, len)) return ERR;
+    if ((fd == 1 || fd == 2) && g_self.stdout_redirect >= 0)
+        fd = (uint32_t)g_self.stdout_redirect;
+    if (fd >= FD_BASE) {
+        gfd_t *f = fs_get(fd);
+        if (!f) return ERR;
+        int r = fs_write(f, (const void *)(uintptr_t)buf, len);
+        return r < 0 ? ERR : (uint32_t)r;
+    }
+    con_write((const char *)(uintptr_t)buf, len);
+    return len;
+}
+
+static uint32_t sys_read(uint32_t fd, uint32_t buf, uint32_t len) {
+    if (!buf || len == 0) return ERR;
+    if (!guest_ptr_valid(buf, len)) return ERR;
+    if (fd == 0 && g_self.stdin_redirect >= 0)
+        fd = (uint32_t)g_self.stdin_redirect;
+    if (fd >= FD_BASE) {
+        gfd_t *f = fs_get(fd);
+        if (!f) return ERR;
+        set_waiting(1);
+        int r = fs_read(f, (void *)(uintptr_t)buf, len);
+        set_waiting(0);
+        return r < 0 ? ERR : (uint32_t)r;
+    }
+    if (fd != 0) return ERR;
+    set_waiting(1);
+    int raw = g_ptab->raw_mode_pid >= 0 && (uint32_t)g_ptab->raw_mode_pid == my_pid();
+    int r = con_read_line((char *)(uintptr_t)buf, len, raw);
+    set_waiting(0);
+    return (uint32_t)r;
+}
+
+/* ── processes ────────────────────────────────────────────────── */
+static uint32_t sys_ps(void) {
+    con_color(C_CYAN, C_BLACK);
+    con_puts("[PROC] ");
+    con_color(C_LIGHT_GREY, C_BLACK);
+    con_puts("PID  STATE     RUNS  ESP       NAME\n");
+    host_pid_t me = host_self();
+    ptab_lock();
+    proc_ent_t snap[PROCESS_MAX];
+    memcpy(snap, g_ptab->p, sizeof(snap));
+    ptab_unlock();
+    for (int i = 0; i < PROCESS_MAX; i++) {
+        proc_ent_t *e = &snap[i];
+        if (!e->used || !ptab_alive(&g_ptab->p[i])) continue;
+        con_puts("       ");
+        con_put_dec(e->pid);
+        con_puts("    ");
+        con_puts(e->host_pid == me ? "running" : e->waiting ? "blocked" : "ready");
+        con_puts("    ");
+        con_put_dec(e->runs);
+        con_puts("    ");
+        con_put_hex(USER_STACK_VIRT + USER_STACK_SIZE);
+        con_puts("    ");
+        con_puts(e->name);
+        con_puts("\n");
+    }
+    return 0;
+}
+
+static uint32_t sys_meminfo(uint32_t pmm, uint32_t heap, uint32_t procs) {
+    /* Linux has no BooleOS page allocator or kernel heap. The free page
+       count is a 128 MB machine's (28672 free at the shell prompt, plus the
+       shell's own pages) minus the pages every running program uses, so a
+       program that watches it rise and fall while programs come and go sees
+       what it would see on BooleOS. The heap is a fixed 1 MB. */
+    uint32_t used = 0;
+    ptab_lock();
+    for (int i = 0; i < PROCESS_MAX; i++) if (g_ptab->p[i].used) used += g_ptab->p[i].pages;
+    ptab_unlock();
+    uint32_t total = 28672 + 12;
+    if (pmm && put_u32(pmm, used < total ? total - used : 0) < 0) return ERR;
+    if (heap && put_u32(heap, 1u << 20) < 0) return ERR;
+    if (procs && put_u32(procs, (uint32_t)ptab_count()) < 0) return ERR;
+    return 0;
+}
+
+static uint32_t sys_wait(uint32_t pid) {
+    set_waiting(1);
+    for (;;) {
+        ptab_lock();
+        proc_ent_t *e = ptab_by_pid(pid);
+        ptab_unlock();
+        if (!e) break;
+        host_sleep_ms(2);
+    }
+    set_waiting(0);
+    return 0;
+}
+
+static uint32_t sys_kill(uint32_t pid) {
+    ptab_lock();
+    proc_ent_t *e = ptab_by_pid(pid);
+    host_pid_t host = e ? e->host_pid : 0;
+    ptab_unlock();
+    if (!e) return ERR;
+    if (host == host_self()) guest_exit(0);
+    for (int i = 0; host == 0 && i < 1000; i++) {   /* still being forked */
+        host_sleep_ms(1);
+        host = e->host_pid;
+    }
+    if (host > 0) host_kill(host);
+    /* wait until it is really gone, so its pipe ends are closed when kill()
+       returns, like in the kernel (close_all_fds before process_exit) */
+    for (int i = 0; i < 2000 && host > 0 && host_alive(host); i++) {
+        ptab_lock();
+        int still = ptab_alive(e) && e->host_pid == host;
+        ptab_unlock();
+        if (!still) break;
+        host_sleep_ms(1);
+    }
+    ptab_lock();
+    if (e->used && e->host_pid == host) memset(e, 0, sizeof(*e));
+    ptab_unlock();
+    return 0;
+}
+
+/* In the parent after host_fork(): the child may already have run, exited
+   and freed its entry, so the pid was read before the fork and the entry
+   is only touched if it is still the child's. */
+static void set_child_host(proc_ent_t *e, uint32_t pid, host_pid_t h) {
+    ptab_lock();
+    if (e->used && e->pid == pid && e->host_pid == 0) e->host_pid = h;
+    ptab_unlock();
+}
+
+static uint32_t sys_fork(void) {
+    proc_ent_t *child = ptab_reserve(g_self.name);
+    if (child) { proc_ent_t *me = ptab_self(); child->pages = me ? me->pages : 0; }
+    if (!child) return ERR;
+    uint32_t pid = child->pid;
+    host_pid_t h = host_fork();
+    if (h < 0) { ptab_release(child); return ERR; }
+    if (h == 0) {
+        child->host_pid = host_self();
+        fs_register_open();
+        return 0;
+    }
+    set_child_host(child, pid, h);
+    return pid;
+}
+
+static int g_exec_jump;   /* set in the child of an exec: the result is an entry point */
+
+static void exec_fail(const char *what, const char *name) {
+    con_color(C_LIGHT_RED, C_BLACK);
+    con_puts(what);
+    con_puts(name);
+    con_puts("\n");
+    con_color(C_LIGHT_GREY, C_BLACK);
+}
+
+/* kernel/exec.c: finds, checks and starts a program. stdin_src/stdout_src
+   are guest fds of the caller (exec_pipe) or -1. Returns the new pid. */
+static uint32_t do_exec(const char *name, int stdin_src, int stdout_src) {
+    uint8_t *data = NULL;
+    uint32_t size = 0;
+    int r = fs_read_whole(name, &data, &size);
+    if (r == -1) { exec_fail("[EXEC] not found: ", name); return ERR; }
+    if (r < 0)   { exec_fail("[EXEC] program file is empty or too large: ", name); return ERR; }
+
+    uint32_t maj = 0, min = 0;
+    int abi = elf_abi(data, size, &maj, &min);
+    if (abi == ABI_NO_NOTE) {
+        serial_log("[EXEC] warning: no BooleOS ABI note (built before 0.28?): %s\n", name);
+    } else if (abi == ABI_OK_OLDER) {
+        serial_log("[EXEC] warning: built for an older BooleOS ABI: %s (%u.%u)\n", name, maj, min);
+    } else if (abi == ABI_TOO_NEW) {
+        con_color(C_LIGHT_RED, C_BLACK);
+        con_puts("[EXEC] this program needs BooleOS ");
+        con_put_dec(maj); con_puts("."); con_put_dec(min);
+        con_puts(" or later: ");
+        con_puts(name);
+        con_puts("\n");
+        con_color(C_LIGHT_GREY, C_BLACK);
+        free(data);
+        return ERR;
+    } else if (abi != ABI_OK) {
+        exec_fail("[EXEC] the program's BooleOS ABI note is damaged: ", name);
+        free(data);
+        return ERR;
+    }
+
+    elf_info_t info;
+    if (elf_parse(data, size, &info) < 0) {
+        exec_fail("[EXEC] elf_load failed: ", name);
+        free(data);
+        return ERR;
+    }
+
+    proc_ent_t *e = ptab_reserve(name);
+    if (!e) {
+        con_color(C_LIGHT_RED, C_BLACK);
+        con_puts("[EXEC] scheduler_spawn_user failed\n");
+        con_color(C_LIGHT_GREY, C_BLACK);
+        free(data);
+        return ERR;
+    }
+
+    con_color(C_LIGHT_GREEN, C_BLACK);
+    con_puts("[EXEC] spawned: ");
+    con_puts(name);
+    con_puts(" entry=");
+    con_put_hex(info.entry);
+    con_puts(" esp=");
+    con_put_hex(USER_STACK_VIRT + USER_STACK_SIZE);
+    con_puts("\n");
+    con_color(C_LIGHT_GREY, C_BLACK);
+
+    uint32_t pid = e->pid;
+    host_pid_t h = host_fork();
+    if (h < 0) { ptab_release(e); free(data); return ERR; }
+    if (h > 0) {
+        set_child_host(e, pid, h);
+        free(data);
+        return pid;
+    }
+
+    /* the child: a new BooleOS process, not a copy of the caller */
+    e->host_pid = host_self();
+    g_exec_jump = 1;
+    snprintf(g_self.name, sizeof(g_self.name), "%s", name);
+    g_self.stdin_redirect = g_self.stdout_redirect = -1;
+    gfd_t keep_in = { 0 }, keep_out = { 0 };
+    int have_in = 0, have_out = 0;
+    if (stdin_src >= 0)  { keep_in  = *fs_get((uint32_t)stdin_src);  keep_in.hf  = host_file_dup(keep_in.hf);  have_in = 1; }
+    if (stdout_src >= 0) { keep_out = *fs_get((uint32_t)stdout_src); keep_out.hf = host_file_dup(keep_out.hf); have_out = 1; }
+    fs_close_all();
+    if (have_in) {
+        int j = fs_alloc();
+        g_fds[j] = keep_in;
+        g_self.stdin_redirect = FD_BASE + j;
+    }
+    if (have_out) {
+        int j = fs_alloc();
+        g_fds[j] = keep_out;
+        g_self.stdout_redirect = FD_BASE + j;
+    }
+    fs_register_open();
+
+    uint32_t entry;
+    if (guest_load(data, size, &info, &entry) < 0) {
+        balun_err("could not map %s at its addresses\n", name);
+        guest_exit(BALUN_EXIT_LOAD);
+    }
+    free(data);
+    return entry;   /* core_syscall turns this into a jump */
+}
+
+
+static uint32_t sys_exec(uint32_t uname, uint32_t uarg) {
+    char name[USER_STR_MAX];
+    if (user_str(uname, name) < 0) return ERR;
+    g_ptab->exec_arg[0] = '\0';
+    if (uarg) guest_str(uarg, g_ptab->exec_arg, EXEC_ARG_MAX);
+    return do_exec(name, -1, -1);
+}
+
+static uint32_t sys_exec_pipe(uint32_t uname, uint32_t in_fd, uint32_t out_fd) {
+    char name[USER_STR_MAX];
+    if (user_str(uname, name) < 0) return ERR;
+    g_ptab->exec_arg[0] = '\0';
+    int in = -1, out = -1;
+    if (in_fd != ERR) {
+        if (in_fd < FD_BASE || !fs_get(in_fd)) return ERR;
+        in = (int)in_fd;
+    }
+    if (out_fd != ERR) {
+        if (out_fd < FD_BASE || !fs_get(out_fd)) return ERR;
+        out = (int)out_fd;
+    }
+    return do_exec(name, in, out);
+}
+
+static uint32_t sys_getarg(uint32_t ubuf, uint32_t len) {
+    if (!ubuf || len == 0) return ERR;
+    uint32_t n = 0;
+    while (n < len - 1 && g_ptab->exec_arg[n]) {
+        if (!guest_ptr_valid(ubuf + n, 1)) return ERR;
+        *(char *)(uintptr_t)(ubuf + n) = g_ptab->exec_arg[n];
+        n++;
+    }
+    if (guest_ptr_valid(ubuf + n, 1)) *(char *)(uintptr_t)(ubuf + n) = '\0';
+    return n;
+}
+
+static uint32_t sys_set_raw_mode(uint32_t enable) {
+    uint32_t me = my_pid();
+    if (enable) g_ptab->raw_mode_pid = (int)me;
+    else if (g_ptab->raw_mode_pid == (int)me) g_ptab->raw_mode_pid = -1;
+    return 0;
+}
+
+/* ── files ────────────────────────────────────────────────────── */
+static uint32_t sys_open_create(uint32_t uname, int create) {
+    char name[USER_STR_MAX];
+    if (user_str(uname, name) < 0) return ERR;
+    int fd = create ? fs_create(name) : fs_open(name);
+    return fd < 0 ? ERR : (uint32_t)fd;
+}
+
+static uint32_t sys_close(uint32_t fd) {
+    if (fd < FD_BASE) return ERR;
+    return fs_close((int)fd) < 0 ? ERR : 0;
+}
+
+static uint32_t sys_readdir(uint32_t upath) {
+    char path[USER_STR_MAX] = "";
+    if (upath && user_str(upath, path) < 0) return ERR;
+    return fs_readdir(path) < 0 ? ERR : 0;
+}
+
+static uint32_t sys_write_file(uint32_t fd, uint32_t ubuf, uint32_t len) {
+    if (fd < FD_BASE) return ERR;
+    gfd_t *f = fs_get(fd);
+    if (!f || f->kind != FD_DISK) return ERR;
+    if (len == 0) return fs_write_all(f, NULL, 0) < 0 ? ERR : 0;
+    if (len > WRITE_FILE_MAX) return ERR;
+    if (!guest_ptr_valid(ubuf, len)) return ERR;
+    return fs_write_all(f, (const void *)(uintptr_t)ubuf, len) < 0 ? ERR : 0;
+}
+
+static uint32_t sys_path_call(uint32_t upath, int which) {
+    char path[USER_STR_MAX];
+    if (user_str(upath, path) < 0) return ERR;
+    int r;
+    switch (which) {
+    case SYS_CHDIR: r = fs_chdir(path); break;
+    case SYS_MKDIR: r = fs_mkdir(path); break;
+    case SYS_UNLINK: r = fs_unlink(path, 0); break;
+    default: r = fs_unlink(path, 1); break;
+    }
+    return r < 0 ? ERR : 0;
+}
+
+static uint32_t sys_getcwd(uint32_t ubuf, uint32_t len) {
+    if (!ubuf || len == 0) return ERR;
+    if (!guest_ptr_valid(ubuf, len)) return ERR;
+    uint32_t n = (uint32_t)strlen(g_cwd);
+    if (n + 1 > len) return ERR;
+    memcpy((void *)(uintptr_t)ubuf, g_cwd, n + 1);
+    return n;
+}
+
+static uint32_t sys_pipe(uint32_t ufds) {
+    if (!guest_ptr_valid(ufds, 8)) return ERR;
+    int fds[2];
+    if (fs_pipe(fds) < 0) return ERR;
+    int32_t out[2] = { fds[0], fds[1] };
+    memcpy((void *)(uintptr_t)ufds, out, sizeof(out));
+    return 0;
+}
+
+/* ── input ────────────────────────────────────────────────────── */
+static uint32_t sys_input_event(uint32_t uev, uint32_t flags) {
+    if (!guest_ptr_valid(uev, sizeof(input_event_t))) return ERR;
+    if (flags & ~(uint32_t)(INPUT_EV_BLOCK | INPUT_EV_FLUSH)) return ERR;
+    if (flags & INPUT_EV_FLUSH) con_flush_input();
+    input_event_t ev;
+    set_waiting(1);
+    int r = con_input_event(&ev, flags & INPUT_EV_BLOCK);
+    set_waiting(0);
+    if (r <= 0) return 0;
+    memcpy((void *)(uintptr_t)uev, &ev, sizeof(ev));
+    return 1;
+}
+
+static uint32_t sys_uptime(void) {
+    return (uint32_t)((host_now_ns() - g_ptab->start_ns) / 10000000ull);   /* 100 Hz, like the PIT */
+}
+
+/* ── the dispatcher ───────────────────────────────────────────── */
+uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ctx) {
+    proc_ent_t *me = ptab_self();
+    if (me) me->runs++;
+
+    uint32_t r;
+    switch (num) {
+    case SYS_WRITE:        return sys_write(a, b, c);
+    case SYS_EXIT:         guest_exit((int)a);
+    case SYS_YIELD:        host_yield(); return 0;
+    case SYS_GETPID:       return my_pid();
+    case SYS_READ:         return sys_read(a, b, c);
+    case SYS_UPTIME:       return sys_uptime();
+    case SYS_MEMINFO:      return sys_meminfo(a, b, c);
+    case SYS_PS:           return sys_ps();
+    case SYS_KILL:         return sys_kill(a);
+    case SYS_EXEC:         r = sys_exec(a, b); break;
+    case SYS_OPEN:         return sys_open_create(a, 0);
+    case SYS_CLOSE:        return sys_close(a);
+    case SYS_READ_RAW:     { set_waiting(1); r = con_read_raw(); set_waiting(0); return r; }
+    case SYS_GOTOXY:       con_gotoxy(a & 0xFF, b & 0xFF); return 0;
+    case SYS_CLEAR:        con_clear(); return 0;
+    case SYS_GETARG:       return sys_getarg(a, b);
+    case SYS_KBD_FLUSH:    con_flush_input(); return 0;
+    case SYS_SETCOLOR:     con_color(a, b); return 0;
+    case SYS_SET_RAW_MODE: return sys_set_raw_mode(a);
+    case SYS_WAIT:         return sys_wait(a);
+    case SYS_READDIR:      return sys_readdir(a);
+    case SYS_WRITE_FILE:   return sys_write_file(a, b, c);
+    case SYS_CREATE:       return sys_open_create(a, 1);
+    case SYS_PCI_LIST:     con_puts("  (no PCI devices found)\n"); return 0;
+    case SYS_FORK:         return sys_fork();
+    case SYS_CHDIR:
+    case SYS_MKDIR:
+    case SYS_UNLINK:
+    case SYS_RMDIR:        return sys_path_call(a, (int)num);
+    case SYS_PIPE:         return sys_pipe(a);
+    case SYS_EXEC_PIPE:    r = sys_exec_pipe(a, b, c); break;
+    case SYS_GETCWD:       return sys_getcwd(a, b);
+    case SYS_REBOOT:
+    case SYS_SHUTDOWN:     session_end(0);
+    case SYS_PCI_FIND:     return ERR;                  /* no PCI bus */
+    case SYS_PING:         return ERR;                  /* no network card */
+    case SYS_USB_LIST:     con_puts("no USB controller\n"); return ERR;
+    case SYS_INPUT_EVENT:  return sys_input_event(a, b);
+    case SYS_FB_INFO:
+    case SYS_FB_TAKE:
+    case SYS_FB_BLIT:      return ERR;                  /* text console only */
+    case SYS_PAGEREF:      return unsupported(num);
+    default:
+        /* like the kernel: -1, and a line in the serial log only */
+        serial_log("[SYSCALL] unknown number: %u (pid %u)\n", num, my_pid());
+        return ERR;
+    }
+
+    /* exec / exec_pipe: in the new process, jump to the program's entry
+       with a fresh stack and clear registers, like a newly spawned task */
+    if (g_exec_jump) {
+        g_exec_jump = 0;
+        host_guest_resume_at(ctx, r, USER_STACK_VIRT + USER_STACK_SIZE);
+        return 0;
+    }
+    return r;
+}

@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* balun/src/core/main.c - the balun command.
+ *
+ * balun [options] PROGRAM [ARG] runs one BooleOS program on the host. The
+ * process that starts is the supervisor: it never runs guest code. The host
+ * layer (host_run_session) starts the first guest, waits for every guest
+ * process and returns the first guest's exit code. A crash, shutdown or
+ * reboot in any guest, an unsupported call or --timeout ends the whole
+ * session, the way a halt ends a BooleOS machine.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "balun.h"
+
+balun_opts_t g_opts = { .ansi = -1, .echo = -1 };
+
+static void usage(FILE *f) {
+    fprintf(f,
+        "usage: balun [options] PROGRAM [ARG...]\n"
+        "       balun --info PROGRAM\n"
+        "\n"
+        "Runs a BooleOS i686 program on this computer. PROGRAM is a file on this computer,\n"
+        "or a name looked up like BooleOS does it: the ramfs, then the disk.\n"
+        "ARG is what the program gets from nos_getarg().\n"
+        "\n"
+        "options:\n"
+        "  --disk DIR        a directory that stands in for the FAT16 disk\n"
+        "  --ramfs PATH      the ramfs: a ramfs.img, or a directory of files\n"
+        "  --timeout SECS    end the session after SECS seconds (exit code 124)\n"
+        "  --lenient         an unsupported call returns -1 instead of stopping\n"
+        "  --ansi, --no-ansi colours and cursor moves on/off (default: on if stdout\n"
+        "                    is a terminal)\n"
+        "  --echo, --no-echo echo what the program reads from the keyboard (default:\n"
+        "                    on if stdin is a terminal; --echo makes a transcript)\n"
+        "  -v, --verbose     the BooleOS serial log on stderr\n"
+        "  --info            show the BooleOS ABI a program was built for, and stop\n"
+        "  --version         Balun's version and the BooleOS ABI it implements\n");
+}
+
+static const char *base_name(const char *p) {
+    const char *s = strrchr(p, '/');
+    return s ? s + 1 : p;
+}
+
+static int read_file(const char *path, uint8_t **data, uint32_t *size) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return -2; }
+    long n = ftell(f);
+    if (n <= 0 || (unsigned long)n > EXEC_MAX_FILE_SIZE) { fclose(f); return -2; }
+    rewind(f);
+    uint8_t *buf = malloc((size_t)n);
+    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { free(buf); fclose(f); return -2; }
+    fclose(f);
+    *data = buf;
+    *size = (uint32_t)n;
+    return 0;
+}
+
+static int show_info(const char *path) {
+    uint8_t *data;
+    uint32_t size;
+    if (read_file(path, &data, &size) < 0) {
+        balun_err("%s: cannot read it\n", path);
+        return BALUN_EXIT_NOT_FOUND;
+    }
+    uint32_t maj = 0, min = 0;
+    int abi = elf_abi(data, size, &maj, &min);
+    elf_info_t info;
+    int ok = elf_parse(data, size, &info) == 0;
+    printf("%s: ", path);
+    switch (abi) {
+    case ABI_OK:       printf("BooleOS ABI %u.%u", maj, min); break;
+    case ABI_OK_OLDER: printf("BooleOS ABI %u.%u (older than this Balun's %u.%u)", maj, min,
+                              BALUN_ABI_MAJOR, BALUN_ABI_MINOR); break;
+    case ABI_NO_NOTE:  printf("no BooleOS ABI note (built before 0.28?)"); break;
+    case ABI_TOO_NEW:  printf("BooleOS ABI %u.%u (newer than this Balun's %u.%u)", maj, min,
+                              BALUN_ABI_MAJOR, BALUN_ABI_MINOR); break;
+    default:           printf("damaged BooleOS ABI note"); break;
+    }
+    if (ok) printf(", entry 0x%08X\n", info.entry);
+    else printf(", not a loadable BooleOS program\n");
+    free(data);
+    return (ok && abi >= 0) ? 0 : BALUN_EXIT_LOAD;
+}
+
+/* what the first guest process runs */
+typedef struct {
+    proc_ent_t *ent;
+    const char *name;
+    uint8_t *data;
+    uint32_t size;
+    elf_info_t elf;
+} first_t;
+
+static void first_guest(void *arg) {
+    first_t *f = arg;
+    f->ent->host_pid = host_self();
+    snprintf(g_self.name, sizeof(g_self.name), "%s", f->name);
+    g_self.stdin_redirect = g_self.stdout_redirect = -1;
+    fs_register_open();
+    guest_start(f->data, f->size, &f->elf);
+}
+
+int main(int argc, char **argv) {
+    const char *prog = NULL, *arg = NULL;
+    static char argbuf[EXEC_ARG_MAX];
+    int info = 0;
+    unsigned timeout = 0;
+
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (prog) {                       /* after PROGRAM: its argument */
+            /* BooleOS passes a program one argument string (the rest of the
+               shell's command line), so the words are joined by spaces */
+            size_t l = strlen(argbuf);
+            if (l + (l ? 1 : 0) + strlen(a) >= sizeof(argbuf)) {
+                balun_err("the argument is longer than BooleOS allows (%d characters)\n", EXEC_ARG_MAX - 1);
+                return 2;
+            }
+            if (l) strcat(argbuf, " ");
+            strcat(argbuf, a);
+            arg = argbuf;
+            continue;
+        }
+        if (strcmp(a, "--disk") == 0 && i + 1 < argc) g_opts.disk_dir = argv[++i];
+        else if (strcmp(a, "--ramfs") == 0 && i + 1 < argc) g_opts.ramfs = argv[++i];
+        else if (strcmp(a, "--timeout") == 0 && i + 1 < argc) timeout = (unsigned)strtoul(argv[++i], NULL, 10);
+        else if (strcmp(a, "--lenient") == 0) g_opts.lenient = 1;
+        else if (strcmp(a, "--ansi") == 0) g_opts.ansi = 1;
+        else if (strcmp(a, "--no-ansi") == 0) g_opts.ansi = 0;
+        else if (strcmp(a, "--echo") == 0) g_opts.echo = 1;
+        else if (strcmp(a, "--no-echo") == 0) g_opts.echo = 0;
+        else if (strcmp(a, "-v") == 0 || strcmp(a, "--verbose") == 0) g_opts.verbose = 1;
+        else if (strcmp(a, "--info") == 0) info = 1;
+        else if (strcmp(a, "--version") == 0) {
+            printf("balun %s, BooleOS ABI %u.%u\n", BALUN_VERSION, BALUN_ABI_MAJOR, BALUN_ABI_MINOR);
+            return 0;
+        } else if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) { usage(stdout); return 0; }
+        else if (a[0] == '-' && a[1]) { balun_err("unknown option %s\n", a); usage(stderr); return 2; }
+        else prog = a;
+    }
+    if (!prog) { usage(stderr); return 2; }
+    if (info) return show_info(prog);
+
+    ptab_init();
+    fs_init();
+    snprintf(g_ptab->exec_arg, sizeof(g_ptab->exec_arg), "%s", arg ? arg : "");
+
+    /* PROGRAM: a file here, else a BooleOS name */
+    uint8_t *data = NULL;
+    uint32_t size = 0;
+    const char *name = prog;
+    host_stat_t st;
+    int r;
+    if (strchr(prog, '/') || host_stat(prog, &st) == 0) {
+        r = read_file(prog, &data, &size);
+        /* the name BooleOS would show: the file name without ".elf" */
+        static char nm[PROCESS_NAME_MAX];
+        snprintf(nm, sizeof(nm), "%s", base_name(prog));
+        size_t l = strlen(nm);
+        if (l > 4 && strcmp(nm + l - 4, ".elf") == 0) nm[l - 4] = 0;
+        name = nm;
+    } else {
+        r = fs_read_whole(prog, &data, &size);
+    }
+    if (r == -1) { balun_err("%s: not found\n", prog); return BALUN_EXIT_NOT_FOUND; }
+    if (r < 0)   { balun_err("%s: empty, too large or unreadable\n", prog); return BALUN_EXIT_LOAD; }
+
+    uint32_t maj = 0, min = 0;
+    int abi = elf_abi(data, size, &maj, &min);
+    if (abi == ABI_NO_NOTE)
+        balun_err("warning: %s has no BooleOS ABI note (built before 0.28?)\n", name);
+    else if (abi == ABI_OK_OLDER)
+        balun_err("warning: %s was built for an older BooleOS ABI (%u.%u)\n", name, maj, min);
+    else if (abi == ABI_TOO_NEW) {
+        balun_err("%s needs BooleOS ABI %u.%u; this Balun implements %u.%u\n",
+                  name, maj, min, BALUN_ABI_MAJOR, BALUN_ABI_MINOR);
+        return BALUN_EXIT_LOAD;
+    } else if (abi != ABI_OK) {
+        balun_err("%s: the BooleOS ABI note is damaged\n", name);
+        return BALUN_EXIT_LOAD;
+    }
+    elf_info_t elf;
+    if (elf_parse(data, size, &elf) < 0) {
+        balun_err("%s: not a loadable BooleOS program\n", name);
+        return BALUN_EXIT_LOAD;
+    }
+
+    fflush(stdout);
+    con_init();
+
+    first_t f = { ptab_reserve(name), name, data, size, elf };
+    int code = host_run_session(first_guest, &f, &f.ent->host_pid, timeout);
+    free(data);
+    con_restore();
+    return code;
+}
