@@ -6,6 +6,7 @@
 #   balun-X.Y.Z-linux-i686, balun-gui-X.Y.Z-linux-x86_64   Linux binaries
 #   balun_X.Y.Z-1_amd64.deb                                Debian, Ubuntu
 #   balun-X.Y.Z-1.fcNN.x86_64.rpm                          Fedora
+#   balun-X.Y.Z-1-x86_64.pkg.tar.zst                       Arch (pacman -U)
 #   balun.exe, balun-gui.exe, balun-X.Y.Z-windows.zip      Windows
 #
 # Files already in the release are kept (a zip is made from the release's
@@ -25,6 +26,10 @@ on:
       tag:
         description: "the release tag, e.g. v0.3.0"
         required: true
+      only_files:
+        description: "only add missing files to the release (no manifests, no package sites)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -133,8 +138,43 @@ jobs:
           name: windows
           path: out
 
+  # Arch: the source PKGBUILD, built from the tag's tarball, for people
+  # who install the release file with pacman -U (the AUR comes on top of
+  # this once it is set up)
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install the build tools (with [multilib])
+        run: |
+          printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
+          pacman -Syu --noconfirm --needed base-devel pkgconf sdl2 lib32-glibc lib32-gcc-libs
+          useradd -m builder
+      - uses: actions/checkout@v4
+      - name: Build, install and run the package
+        run: |
+          v=${TAG#v}
+          out=$PWD/out
+          mkdir -p "$out"
+          cp -r packaging/arch/balun /home/builder/balun
+          cd /home/builder/balun
+          curl -sSfL -o balun-$v.tar.gz "https://github.com/$REPO/archive/$TAG.tar.gz"
+          sum=$(sha256sum balun-$v.tar.gz | cut -d' ' -f1)
+          sed -i -e "s/^pkgver=.*/pkgver=$v/" -e "s/^pkgrel=.*/pkgrel=1/" \
+                 -e "s/^sha256sums=.*/sha256sums=('$sum')/" PKGBUILD
+          chown -R builder /home/builder
+          su builder -c "cd /home/builder/balun && makepkg --noconfirm"
+          pacman -U --noconfirm balun-$v-1-x86_64.pkg.tar.zst
+          balun --version | grep -q "balun $v,"
+          test -x /usr/bin/balun-gui
+          cp balun-$v-1-x86_64.pkg.tar.zst "$out/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: out
+
   upload:
-    needs: [linux, rpm, windows]
+    needs: [linux, rpm, windows, arch]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -156,6 +196,7 @@ jobs:
 
   manifests:
     needs: upload
+    if: ${{ github.event_name == 'release' || !inputs.only_files }}
     runs-on: ubuntu-latest
     outputs:
       commit: ${{ steps.commit.outputs.sha }}

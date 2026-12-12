@@ -51,7 +51,10 @@ with no note at all (built before 0.28), runs with a warning.
 Each release has ready files on its
 [GitHub release page](https://github.com/BooleSystems/balun/releases): the
 Linux binaries, a `.deb` (Debian 12 and later, Ubuntu 24.04 and later), an
-`.rpm` (Fedora) and the Windows files.
+`.rpm` (Fedora), a `.pkg.tar.zst` (Arch) and the Windows files. On Arch,
+download the `.pkg.tar.zst` and install it with
+`sudo pacman -U balun-X.Y.Z-1-x86_64.pkg.tar.zst` (until the AUR packages
+are up, a new version means downloading the new file).
 
 On Windows, [Scoop](https://scoop.sh) installs and updates it:
 

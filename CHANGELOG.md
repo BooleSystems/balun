@@ -27,6 +27,10 @@
 - `make install` (both programs into `$(PREFIX)/bin`) and
   `tools/packaging.py` (version and hashes of every package). The
   maintainer is BooleSystems <theshannondev@gmail.com>.
+- Each release also gets an Arch package (`.pkg.tar.zst`, for
+  `pacman -U`), built from the tag with the source PKGBUILD. The release
+  workflow can be run by hand with `only_files` to add missing files to an
+  existing release without touching the manifests.
 - Fedora packages come from the COPR project `shannondev/balun`
   (`dnf copr enable shannondev/balun`); the `copr` workflow asks it for a
   build by hand.
