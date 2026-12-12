@@ -1,9 +1,9 @@
 # Balun
 
-Balun runs BooleOS programs on Linux. It loads a BooleOS i686 ELF program
-into an ordinary Linux process and answers its system calls (`int 0x80`)
-itself, so a program built for BooleOS runs in a terminal without a virtual
-machine.
+Balun runs BooleOS programs on Linux and Windows. It loads a BooleOS i686
+ELF program into an ordinary process of the host and answers its system
+calls (`int 0x80`) itself, so a program built for BooleOS runs in a terminal
+without a virtual machine. Programs that draw, such as Raster, get a window.
 
 A balun is the transformer that joins a balanced line to an unbalanced one.
 Its twin going the other way, Rectifier (Linux programs on BooleOS), is
@@ -11,18 +11,22 @@ planned for after BooleOS 1.0.
 
 ## Status
 
-Balun 0.2.0 implements every system call of the BooleOS 0.29 ABI and is
-tested against BooleOS 0.29.0. Text-mode programs work: `hello`, `init`,
-`cat`, `forktest` and the shell (`ls`, `cd`, `mkdir`, `cat`, `run`, `ps`,
-`lspci`, pipes, background programs). The BooleOS selftest passes all 42 of
-its checks, and so do the binary compatibility programs BooleOS keeps in
-`tools/compat` (programs built for 0.27, 0.28 and 0.29).
+Balun 0.3.0 implements every system call of the BooleOS 0.29 ABI (the ABI
+of BooleOS 0.30 too) and is tested against BooleOS 0.30.0, on Linux and on
+Windows. Text-mode programs work: `hello`, `init`, `cat`, `forktest` and
+the shell (`ls`, `cd`, `mkdir`, `cat`, `run`, `ps`, `lspci`, pipes,
+background programs). So does Raster, the BooleOS desktop, in a window with
+the keyboard and the mouse. The BooleOS selftest passes all 44 of its
+checks, and so do the binary compatibility programs BooleOS keeps in
+`tools/compat` (programs built for 0.27 to 0.30). A crash in a program
+other than the first ends only that program, as on BooleOS 0.30.
 
 | Balun | BooleOS ABI | Tested against          |
 |-------|-------------|-------------------------|
 | 0.1.0 | 0.28        | BooleOS 0.28.0-nightly  |
 | 0.1.1 | 0.28        | BooleOS 0.28.0 (stable) |
 | 0.2.0 | 0.29        | BooleOS 0.29.0 (stable) |
+| 0.3.0 | 0.29        | BooleOS 0.30.0 (stable), Linux and Windows |
 
 Each Balun release targets the latest BooleOS release (BooleOS's `stable`
 branch): every new BooleOS stable version gets a Balun version that follows
@@ -37,12 +41,30 @@ with no note at all (built before 0.28), runs with a warning.
 
 ## Building
 
-Balun is a static, non-PIE 32-bit x86 program. On a 64-bit Debian or Ubuntu
-system:
+On Linux, Balun is a static, non-PIE 32-bit x86 program. On a 64-bit Debian
+or Ubuntu system:
 
 ```
 sudo apt-get install gcc-multilib
 make
+```
+
+On Windows, build it in an MSYS2 MINGW32 shell (or cross-compile from Linux
+with `make HOST=windows CC=i686-w64-mingw32-gcc`):
+
+```
+pacman -S make python mingw-w64-i686-gcc
+make HOST=windows
+```
+
+The window for programs that draw is a second program, `balun-gui`, built
+with SDL2. It goes next to `balun`; without it Balun runs only text-mode
+programs.
+
+```
+sudo apt-get install libsdl2-dev pkg-config    # Linux
+pacman -S mingw-w64-i686-SDL2 mingw-w64-i686-pkgconf   # Windows (MSYS2)
+make gui                  # make gui HOST=windows on Windows
 ```
 
 To build the BooleOS user programs and run the tests, point `BOOLEOS` at a
@@ -57,8 +79,10 @@ make test
 `build/guests`, with `i686-elf-gcc` when it is installed and the host gcc
 otherwise; nothing in the BooleOS tree changes. `tools/check-abi.sh
 ../BooleOS` compares Balun's copy of the system call numbers and the ABI
-version with BooleOS. CI (`.github/workflows/test.yml`) does all of this on
-every push and once a day, twice:
+version with BooleOS. On Windows, `make test HOST=windows` runs the same
+tests; CI builds the BooleOS programs once, on Linux, and hands them to the
+Windows job. CI (`.github/workflows/test.yml`) does all of this on
+every push and once a day, on Linux and on Windows, twice each:
 
 - against BooleOS `stable`: this job has to pass, and a Balun version is
   released only when it does;
@@ -83,6 +107,7 @@ the one argument string the program reads with `nos_getarg()`.
 | `--ramfs PATH` | the ramfs: a `ramfs.img` (as BooleOS builds it) or a directory of files |
 | `--timeout SECS` | end the session after SECS seconds |
 | `--lenient` | an unsupported call returns -ENOSYS (-38) instead of stopping the program |
+| `--gui MODE` | `auto`, `on` or `off`: a window for programs that draw (see below) |
 | `--deny NUM` | treats system call NUM as unsupported, to see whether a program needs it (can be repeated) |
 | `--ansi`, `--no-ansi` | colours and cursor moves (default: on when stdout is a terminal) |
 | `--echo`, `--no-echo` | echo what the program reads (default: on when stdin is a terminal) |
@@ -97,6 +122,22 @@ balun --disk disk --ramfs build/guests/ramfs.img build/guests/shell.elf
 ```
 
 Ctrl+C reaches the program like on BooleOS; Ctrl+\ ends the session.
+
+Raster, in a window:
+
+```
+balun --ramfs build/guests/ramfs.img build/guests/raster.elf
+```
+
+With `--gui auto` (the default) Balun starts `balun-gui` when it is next to
+`balun` and there is a display (on Linux, `DISPLAY` or `WAYLAND_DISPLAY`).
+The window is a 1024x768 BooleOS screen: it opens when a program takes the
+screen (`fb_take`) and hides when the program lets it go or ends. While it
+is open the program gets the keys and the mouse from the window, and its
+text output goes to the serial log (`-v`), as on BooleOS. Closing the window
+sends Esc. With `--gui off`, or without the helper or a display, Balun is a
+BooleOS machine in text mode: `fb_info` returns -ENODEV and Raster says the
+screen is in text mode. `--gui on` fails if the window cannot be opened.
 
 Exit codes: the first program's own exit code, or
 
@@ -123,9 +164,16 @@ a forked child) gets 2 seconds to finish and is then stopped.
   `pc` machine: 440FX host bridge, PIIX3 ISA and IDE, PIIX4 ACPI, VGA),
   without the network card and without BARs. The devices are only names:
   nothing can be done with them.
-- No USB, network or framebuffer devices; the GUI (Raster) does not run
-  yet. With no network card, `icmp_echo` returns -ENODEV and `ping` -1,
-  as on a BooleOS machine without one.
+- No USB or network devices. With no network card, `icmp_echo` returns
+  -ENODEV and `ping` -1, as on a BooleOS machine without one.
+- The framebuffer is always 1024x768 at 32 bits, in a window that can be
+  resized (the picture is scaled). The mouse is the window's pointer: moves
+  reach the program as relative moves, and each time a program takes the
+  screen Balun first moves its pointer to the top left corner and then to
+  where the window's pointer is.
+- A crash in the first program ends the session (on BooleOS that is the
+  boot shell); a crash in any other program prints BooleOS's `[FAULT]
+  stopped` line and ends only that program.
 - `clock(MONOTONIC)` counts from the start of the Balun session in 10 ms
   ticks, like `uptime`; `clock(REALTIME)` returns -ENODEV, as on BooleOS
   0.29.
@@ -152,6 +200,7 @@ src/core/         BooleOS itself, the same on every host
   sys.c           the system calls and what each one does in BooleOS
   fs.c            the ramfs and the FAT16 rules (8.3 names, busy files)
   console.c       the VGA console and the keyboard on a terminal
+  gui.c           the framebuffer and the window's input events
   proc.c          the process table every guest process shares
   main.c          the balun command
 src/host.h        what core needs from the host, and nothing else
@@ -160,6 +209,9 @@ src/host/linux/   the Linux host
   system.c        memory at fixed addresses, processes, the session supervisor, time
   files.c         files, directories and pipes
   terminal.c      raw terminal input, stdout and stderr
+  gui.c           starting balun-gui
+src/host/windows/ the Windows host, the same files
+src/gui/          balun-gui, the window (SDL2), the same code on both hosts
 ```
 
 `src/core` includes only standard C headers and `host.h`; it is built with
@@ -172,13 +224,21 @@ every system call made from below 0x08000000 into a SIGSYS, which Balun
 handles on its own stack and passes to `core_syscall()`. BooleOS `fork()` is
 a Linux `fork()`; `exec()` starts a new process that loads the new program.
 
-A Windows host would be a `src/host/windows/` written against the same
-`host.h`: `VirtualAlloc` at the fixed addresses, a vectored exception
-handler that catches `int 0x80` (it raises an access violation in user mode
-on Windows), and Win32 files, pipes and console with virtual terminal
-processing. The hard part is `host_fork()`: Windows has no `fork()`, so that
-backend has to copy the guest's memory into a new process the way Cygwin
-does. It is not written yet; the BooleOS ABI is still changing before 1.0.
+On Windows, `int 0x80` from user mode is an access violation, which a
+vectored exception handler catches and passes to `core_syscall()`. Windows
+has no `fork()`, so every BooleOS process is a new `balun.exe`, started
+suspended and filled in by its parent before it runs: the guest's memory,
+Balun's own globals (in sections of their own), its heap (an arena at a
+fixed address) and the shared mappings, all at the same addresses, since
+`balun.exe` is linked at a fixed base without ASLR. Files and pipes are
+inheritable handles, and a job object holds the session's processes.
+`src/host/windows/win.h` has the details.
+
+The window is a separate program so that `balun` itself stays free of SDL
+and of the host's graphics libraries. `balun` and `balun-gui` share a block
+of memory (`src/core/gui.h`): the pixels, the owner of the screen and a ring
+of input events. Every guest process maps the block, so `fb_blit` copies
+straight into it and `balun-gui` shows the new frame.
 
 ## License
 

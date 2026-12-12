@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.3.0] - Windows, a window, BooleOS 0.30
+
+Tested against BooleOS 0.30.0 (stable), on Linux and on Windows: selftest
+44/44 on both.
+
+### Added
+- Windows host (`src/host/windows/`): `balun.exe`, a 32-bit MinGW-w64
+  program, runs the same BooleOS programs as on Linux, shell, pipes,
+  `fork()` and the selftest included. A vectored exception handler catches
+  `int 0x80`; each BooleOS process is a new `balun.exe` that its parent
+  fills in before it runs, since Windows has no `fork()`.
+- A window for programs that draw: `balun-gui` (SDL2, `make gui`) shows a
+  1024x768x32 framebuffer, and `fb_info`, `fb_take` and `fb_blit` work as
+  on BooleOS. Keys and the mouse in the window become BooleOS input events
+  for the program that owns the screen. Raster runs. `--gui auto|on|off`;
+  without the helper or a display Balun stays in text mode and the fb calls
+  return -ENODEV.
+- Tests: Raster under Balun with SDL's dummy video driver, checked from
+  pictures of the window (`tests/raster_check.py`), and the selftest with
+  a window. CI runs every test on Windows too, against BooleOS `stable` and
+  `nightly`, and builds `balun-gui` on both hosts.
+
+### Changed
+- Follows BooleOS 0.30: a CPU fault in any program but the first prints
+  BooleOS's `[FAULT] stopped` line and ends only that program (selftest
+  check 44). The ABI is still 0.29.
+- While a program owns the screen, what it writes to the console goes to
+  the serial log only, as on BooleOS.
+
 ## [0.2.0] - BooleOS 0.29
 
 Tested against BooleOS 0.29.0 (stable): selftest 42/42.
