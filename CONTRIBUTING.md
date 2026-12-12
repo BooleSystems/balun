@@ -43,11 +43,16 @@ Balun follows BooleOS's releases, not its day-to-day work:
    cases). If BooleOS changed how it links programs (as 0.29 added
    `-lgcc`), mirror it in `tools/build-guests.sh`.
 4. Update the status table in `README.md` (Balun version, ABI, the BooleOS
-   release it was tested against), `BALUN_VERSION` in `src/core/balun.h` and
-   `CHANGELOG.md`.
+   release it was tested against) and `CHANGELOG.md`, and run
+   `tools/packaging.py version X.Y.Z`: it sets `BALUN_VERSION` in
+   `src/core/balun.h` and the version of every package
+   ([packaging/README.md](packaging/README.md)).
 5. Push to `stable` and wait for the `linux (BooleOS stable)` and
    `windows (BooleOS stable)` CI jobs to pass.
-6. Tag `vX.Y.Z` on that commit.
+6. Tag `vX.Y.Z` on that commit and publish its GitHub release. The release
+   workflow adds the binaries, the `.deb`, the `.rpm` and the Windows zip,
+   writes the sha256 of the files into the package manifests on `stable`,
+   and sends the packages on to COPR, the AUR, OBS and winget.
 
 If step 1 finds no difference and the stable CI jobs pass against the new
 BooleOS release, skip steps 2 to 6: only add that BooleOS release to the

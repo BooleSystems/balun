@@ -1,0 +1,17 @@
+Source: balun
+Section: otherosfs
+Priority: optional
+Maintainer: BooleSystems <balun@boolesystems.invalid>
+Build-Depends: debhelper-compat (= 13), gcc-multilib, libsdl2-dev, pkgconf
+Standards-Version: 4.7.0
+Homepage: https://github.com/BooleSystems/balun
+Rules-Requires-Root: no
+
+Package: balun
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: run BooleOS programs on Linux
+ Balun runs BooleOS i686 programs on Linux. It loads a BooleOS program into
+ an ordinary process and answers its system calls itself, so a program built
+ for BooleOS runs in a terminal without a virtual machine. Programs that
+ draw, such as Raster, get a window (balun-gui, SDL2).

@@ -1,0 +1,31 @@
+{
+    "version": "0.3.0",
+    "description": "Run BooleOS programs on Windows",
+    "homepage": "https://github.com/BooleSystems/balun",
+    "license": "GPL-3.0-or-later",
+    "notes": "balun-gui.exe opens the window for BooleOS programs that draw, such as Raster.",
+    "architecture": {
+        "64bit": {
+            "url": [
+                "https://github.com/BooleSystems/balun/releases/download/v0.3.0/balun.exe",
+                "https://github.com/BooleSystems/balun/releases/download/v0.3.0/balun-gui.exe"
+            ],
+            "hash": [
+                "06e706d1934e53ffd92da1c44035748f1694898be41068827bd45bf9c0c6f514",
+                "7d0756d985620fbc00018d61f6ff4542fe374efca687d39e34bbe9eec99770db"
+            ]
+        }
+    },
+    "bin": "balun.exe",
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": [
+                    "https://github.com/BooleSystems/balun/releases/download/v$version/balun.exe",
+                    "https://github.com/BooleSystems/balun/releases/download/v$version/balun-gui.exe"
+                ]
+            }
+        }
+    }
+}

@@ -31,15 +31,37 @@ floating point state, and `seek` moves a file's position, as on BooleOS
 | 0.3.0 | 0.31        | BooleOS 0.31.0 (stable), Linux and Windows |
 
 Each Balun release targets the latest BooleOS release (BooleOS's `stable`
-branch): every new BooleOS stable version gets a Balun version that follows
-it (new system calls, a new ABI version) and is tested against it. BooleOS's
-`nightly` is only watched, as a warning of what the next release will
-change. The steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
+branch). On every new BooleOS stable version Balun's CI runs against it, and
+a new Balun version comes out only when that BooleOS release brings
+something Balun has to support (a new ABI, new or changed system calls).
+BooleOS's `nightly` is only watched, as a warning of what the next release
+will change. The steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Every BooleOS program built since 0.28 carries an ABI note. `balun --info
 PROGRAM` prints the ABI a program was built for. A program built for a newer
 ABI than Balun's is refused (exit code 126); one built for an older ABI, or
 with no note at all (built before 0.28), runs with a warning.
+
+## Installing
+
+Each release has ready files on its
+[GitHub release page](https://github.com/BooleSystems/balun/releases): the
+Linux binaries, a `.deb` (Debian 12 and later, Ubuntu 22.04 and later), an
+`.rpm` (Fedora) and the Windows files.
+
+On Windows, [Scoop](https://scoop.sh) installs and updates it:
+
+```
+scoop bucket add balun https://github.com/BooleSystems/balun
+scoop install balun/balun
+```
+
+`scoop update balun` gets a new version. Packages for Fedora (COPR), Arch
+(AUR), Debian, Ubuntu and openSUSE (OBS) and winget are prepared in
+[packaging/](packaging/README.md) and come as soon as they are published.
+
+On Linux, `balun` and `balun-gui` have to sit in the same directory (balun
+looks for the window helper next to itself); every package does that.
 
 ## Building
 
@@ -68,6 +90,7 @@ On Linux:
 ```
 sudo apt-get install libsdl2-dev pkg-config
 make gui
+sudo make install        # both to /usr/local/bin (PREFIX=... to change it)
 ```
 
 On Windows, `balun-gui.exe` is a 64-bit program (it shares only plain

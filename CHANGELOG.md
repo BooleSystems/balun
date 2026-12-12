@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- Packages: an RPM spec for Fedora (built by COPR, `.copr/Makefile`) and
+  openSUSE, `debian/` for Debian and Ubuntu, AUR PKGBUILDs (`balun` from
+  source, `balun-bin` from the release binaries), a Scoop bucket in this
+  repository and winget manifests (`packaging/README.md`). The `packaging`
+  workflow builds, installs and runs each of them on its own system.
+- The release workflow: on each GitHub release it adds the Linux binaries,
+  a `.deb`, an `.rpm` and a Windows zip, writes the sha256 of the files into
+  the manifests and, with the secrets set, sends the packages to COPR, the
+  AUR, OBS and winget.
+- `make install` (both programs into `$(PREFIX)/bin`) and
+  `tools/packaging.py` (version and hashes of every package).
+
 ### Changed
 
 - `CONTRIBUTING.md`: on each BooleOS stable release Balun's CI runs against

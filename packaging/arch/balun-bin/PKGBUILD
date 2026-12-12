@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: BooleSystems <balun@boolesystems.invalid>
+#
+# Installs the Balun binaries of the GitHub release: balun (static 32-bit
+# x86, needs no 32-bit libraries) and balun-gui (64-bit, SDL2).
+
+pkgname=balun-bin
+_pkgname=balun
+pkgver=0.3.0
+pkgrel=1
+pkgdesc="Run BooleOS programs on Linux (release binaries)"
+arch=('x86_64')
+url="https://github.com/BooleSystems/balun"
+license=('GPL-3.0-or-later')
+depends=('sdl2')
+provides=("balun=$pkgver")
+conflicts=('balun')
+options=('!strip' '!debug')
+source=("balun-$pkgver::$url/releases/download/v$pkgver/balun-$pkgver-linux-i686"
+        "balun-gui-$pkgver::$url/releases/download/v$pkgver/balun-gui-$pkgver-linux-x86_64")
+noextract=("balun-$pkgver" "balun-gui-$pkgver")
+sha256sums=('28a76fbec54a23fd79b205a58b03e20e6019c4ac799fd68e48ab5a7d736e0ad5'
+            '5e3cd016285ea80840c7260fffc6a4362fb697f9af62a4601a10ab796d26f2fc')
+
+package() {
+  install -Dm755 "balun-$pkgver" "$pkgdir/usr/bin/balun"
+  install -Dm755 "balun-gui-$pkgver" "$pkgdir/usr/bin/balun-gui"
+}

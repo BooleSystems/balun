@@ -1,0 +1,263 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# When a Balun release is published on GitHub (or by hand, with its tag),
+# this builds its files from the tag and adds to the release the ones it does
+# not have yet:
+#
+#   balun-X.Y.Z-linux-i686, balun-gui-X.Y.Z-linux-x86_64   Linux binaries
+#   balun_X.Y.Z-1_amd64.deb                                Debian, Ubuntu
+#   balun-X.Y.Z-1.fcNN.x86_64.rpm                          Fedora
+#   balun.exe, balun-gui.exe, balun-X.Y.Z-windows.zip      Windows
+#
+# Files already in the release are kept (a zip is made from the release's
+# own .exe files when they are there). Then the sha256 of the files go into
+# the AUR, Scoop and winget manifests on `stable` (tools/packaging.py
+# hashes), and, when the secrets for them are set (packaging/README.md),
+# the packages are sent on: AUR_SSH_KEY pushes to the AUR, COPR_CONFIG asks
+# COPR for a build, OBS_TOKEN asks OBS for one, WINGET_TOKEN opens the winget
+# pull request. Without a secret that step is skipped.
+name: release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "the release tag, e.g. v0.3.0"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          path: src
+      - name: Check out the packaging (this branch)
+        uses: actions/checkout@v4
+        with:
+          path: pk
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib libsdl2-dev pkgconf debhelper dpkg-dev
+      - name: Build the binaries and the .deb
+        run: |
+          v=${TAG#v}
+          cd src
+          make && make gui
+          ./build/balun --version | grep -q "balun $v,"
+          mkdir -p ../out
+          strip -o ../out/balun-$v-linux-i686 build/balun
+          strip -o ../out/balun-gui-$v-linux-x86_64 build/balun-gui
+          rm -rf debian && cp -r ../pk/debian debian
+          dpkg-buildpackage -b -us -uc
+          cp ../balun_*_amd64.deb ../out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out
+
+  rpm:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install the build tools
+        run: dnf -y install rpm-build make git curl 'dnf-command(builddep)'
+      - uses: actions/checkout@v4
+      - name: Build the RPM from the tag's source tarball
+        run: |
+          v=${TAG#v}
+          mkdir -p ~/rpmbuild/SOURCES out
+          curl -sSfL -o ~/rpmbuild/SOURCES/balun-$v.tar.gz \
+            "https://github.com/$REPO/archive/$TAG/balun-$v.tar.gz"
+          grep -q "^Version: *$v$" packaging/rpm/balun.spec
+          dnf -y builddep packaging/rpm/balun.spec
+          rpmbuild -bb packaging/rpm/balun.spec --define "_rpmdir $PWD/out"
+          mv out/x86_64/*.rpm out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: out/*.rpm
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Keep line endings as they are
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW32
+          update: false
+          path-type: inherit
+          install: >-
+            make zip mingw-w64-i686-gcc
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 mingw-w64-x86_64-pkgconf
+      - name: Take the release's .exe files, or build them
+        run: |
+          v=${TAG#v}
+          mkdir -p out zip
+          if gh release download "$TAG" -R "$REPO" -p balun.exe -p balun-gui.exe -D zip; then
+            echo "using the .exe files of the release"
+          else
+            make HOST=windows
+            PATH=/mingw64/bin:$PATH make gui HOST=windows
+            cp build/balun.exe build/balun-gui.exe zip/
+            cp zip/*.exe out/
+          fi
+          cp LICENSE zip/LICENSE.txt
+          (cd zip && zip -q -X ../out/balun-$v-windows.zip balun.exe balun-gui.exe LICENSE.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out
+
+  upload:
+    needs: [linux, rpm, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Add the files the release does not have yet
+        run: |
+          have=$(gh release view "$TAG" -R "$REPO" --json assets --jq '.assets[].name')
+          for f in out/*; do
+            n=$(basename "$f")
+            if printf '%s\n' "$have" | grep -qxF "$n"; then
+              echo "kept: $n"
+            else
+              gh release upload "$TAG" "$f" -R "$REPO"
+              echo "added: $n"
+            fi
+          done
+
+  manifests:
+    needs: upload
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: stable
+      - name: Put the sha256 of the release files into the manifests
+        run: |
+          v=${TAG#v}
+          mkdir -p rel
+          gh release download "$TAG" -R "$REPO" -D rel
+          curl -sSfL -o rel/src.tar.gz "https://github.com/$REPO/archive/$TAG.tar.gz"
+          python3 tools/packaging.py check
+          python3 tools/packaging.py hashes rel
+          rm -rf rel
+      - id: commit
+        name: Commit them to stable
+        run: |
+          if git diff --quiet; then
+            echo "manifests already up to date"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Packaging: sha256 of the $TAG release files"
+            git push origin HEAD:stable
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  aur:
+    needs: manifests
+    runs-on: ubuntu-latest
+    env:
+      AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.manifests.outputs.commit }}
+      - name: Push balun and balun-bin to the AUR
+        if: ${{ env.AUR_SSH_KEY != '' }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur"
+          git config --global user.name "BooleSystems"
+          git config --global user.email "balun@boolesystems.invalid"
+          for p in balun balun-bin; do
+            git clone "ssh://aur@aur.archlinux.org/$p.git" "aur-$p"
+            cp packaging/arch/$p/PKGBUILD packaging/arch/$p/.SRCINFO "aur-$p/"
+            cd "aur-$p"
+            git add PKGBUILD .SRCINFO
+            git diff --cached --quiet || { git commit -m "Update to ${TAG#v}"; git push origin HEAD:master; }
+            cd ..
+          done
+      - if: ${{ env.AUR_SSH_KEY == '' }}
+        run: echo "::notice::AUR_SSH_KEY is not set, the AUR was not updated"
+
+  copr:
+    needs: manifests
+    runs-on: ubuntu-latest
+    env:
+      COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+    steps:
+      - name: Ask COPR for a build of stable
+        if: ${{ env.COPR_CONFIG != '' }}
+        run: |
+          pipx install copr-cli
+          mkdir -p ~/.config
+          printf '%s\n' "$COPR_CONFIG" > ~/.config/copr
+          copr-cli buildscm balun --clone-url "https://github.com/$REPO.git" \
+            --commit "${{ needs.manifests.outputs.commit }}" \
+            --method make_srpm --spec packaging/rpm/balun.spec --nowait
+      - if: ${{ env.COPR_CONFIG == '' }}
+        run: echo "::notice::COPR_CONFIG is not set, COPR was not asked for a build"
+
+  obs:
+    needs: manifests
+    runs-on: ubuntu-latest
+    env:
+      OBS_TOKEN: ${{ secrets.OBS_TOKEN }}
+    steps:
+      - name: Ask OBS to rebuild from stable
+        if: ${{ env.OBS_TOKEN != '' }}
+        run: |
+          curl -sSf -X POST -H "Authorization: Token $OBS_TOKEN" \
+            https://api.opensuse.org/trigger/runservice
+      - if: ${{ env.OBS_TOKEN == '' }}
+        run: echo "::notice::OBS_TOKEN is not set, OBS was not asked for a build"
+
+  winget:
+    needs: manifests
+    runs-on: windows-latest
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.manifests.outputs.commit }}
+      - name: Open the pull request to microsoft/winget-pkgs
+        if: ${{ env.WINGET_TOKEN != '' }}
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe submit --token $env:WINGET_TOKEN packaging\winget
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - if: ${{ env.WINGET_TOKEN == '' }}
+        shell: pwsh
+        run: Write-Output "::notice::WINGET_TOKEN is not set, winget was not updated"

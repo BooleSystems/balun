@@ -8,6 +8,8 @@
 #   make guests     the BooleOS user programs, from a BooleOS checkout
 #                   (BOOLEOS=../BooleOS), into build/guests
 #   make test       build, then run the tests in tests/
+#   make install    copy balun (and balun-gui, if built) to $(DESTDIR)$(PREFIX)/bin
+#                   (Linux; PREFIX defaults to /usr/local)
 #   make clean
 #
 # The code is in two parts (see README.md, "How Balun is built"):
@@ -34,6 +36,8 @@ HOST    ?= linux
 BOOLEOS ?= ../BooleOS
 WARN    := -Wall -Wextra -Wno-format-truncation
 PKG_CONFIG ?= pkg-config
+PREFIX  ?= /usr/local
+BINDIR  ?= $(PREFIX)/bin
 
 ifeq ($(HOST),windows)
 ifeq ($(origin CC),default)
@@ -111,7 +115,13 @@ test: $(BALUN)
 check-abi:
 	tools/check-abi.sh "$(BOOLEOS)"
 
+# balun looks for balun-gui next to itself, so both go to the same directory
+install: $(BALUN)
+	install -d "$(DESTDIR)$(BINDIR)"
+	install -m 755 $(BALUN) "$(DESTDIR)$(BINDIR)/"
+	if [ -f $(GUI) ]; then install -m 755 $(GUI) "$(DESTDIR)$(BINDIR)/"; fi
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all gui guests test check-abi clean
+.PHONY: all gui guests test check-abi install clean

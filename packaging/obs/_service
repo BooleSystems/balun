@@ -1,0 +1,22 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The openSUSE Build Service package for Balun (packaging/README.md).
+     OBS checks out Balun's stable branch, names the tarball after the last
+     tag and builds the RPM (openSUSE, from packaging/rpm/balun.spec) and the
+     .deb (Debian, Ubuntu, from debian/ inside the tarball, via balun.dsc). -->
+<services>
+  <service name="obs_scm">
+    <param name="scm">git</param>
+    <param name="url">https://github.com/BooleSystems/balun.git</param>
+    <param name="revision">stable</param>
+    <param name="versionformat">@PARENT_TAG@</param>
+    <param name="versionrewrite-pattern">v(.*)</param>
+    <param name="extract">packaging/rpm/balun.spec</param>
+    <param name="extract">packaging/obs/balun.dsc</param>
+  </service>
+  <service name="tar" mode="buildtime"/>
+  <service name="recompress" mode="buildtime">
+    <param name="file">*.tar</param>
+    <param name="compression">gz</param>
+  </service>
+  <service name="set_version" mode="buildtime"/>
+</services>

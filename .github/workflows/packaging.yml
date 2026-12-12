@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds and installs every Balun package on the systems it is for, from this
+# commit (packaging/README.md):
+#
+#   rpm:    Fedora and openSUSE, the source RPM made the way COPR makes it
+#           (.copr/Makefile), then built, installed and run
+#   deb:    Debian and Ubuntu, from debian/
+#   arch:   the AUR's balun (from this commit) and balun-bin (from the
+#           release binaries); .SRCINFO has to match the PKGBUILD
+#   scoop:  the Scoop manifest, installed on Windows, plus the winget
+#           manifests checked
+#
+# balun-bin and Scoop install the files of the GitHub release, so they are
+# checked only once the release of this version exists (after a version bump
+# and before its tag they are skipped).
+name: packaging
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every package says BALUN_VERSION
+        run: python3 tools/packaging.py check
+
+  rpm:
+    name: rpm (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["fedora:latest", "opensuse/tumbleweed:latest"]
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install the build tools
+        run: |
+          if command -v zypper >/dev/null; then
+            zypper -n in rpm-build make git tar gzip gcc gcc-32bit \
+              glibc-devel-static-32bit 'pkgconfig(sdl2)'
+          else
+            dnf -y install rpm-build make git 'dnf-command(builddep)'
+          fi
+      - uses: actions/checkout@v4
+      - name: Make the source RPM as COPR does
+        run: |
+          git config --global --add safe.directory "$PWD"
+          make -f .copr/Makefile srpm outdir="$PWD/out"
+      - name: Build the RPM
+        run: |
+          if command -v dnf >/dev/null; then dnf -y builddep out/*.src.rpm; fi
+          rpmbuild --rebuild out/*.src.rpm --define "_rpmdir $PWD/out"
+      - name: Install it and run it
+        run: |
+          rpm -i out/x86_64/balun-*.rpm || zypper -n --no-gpg-checks in out/x86_64/balun-*.rpm
+          balun --version
+          test -x /usr/bin/balun-gui
+          rpm -q --requires balun | grep -i sdl
+
+  deb:
+    name: deb (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:stable", "ubuntu:24.04", "ubuntu:22.04"]
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install the build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git build-essential dpkg-dev debhelper gcc-multilib libsdl2-dev pkgconf
+      - uses: actions/checkout@v4
+      - name: Build the .deb
+        run: dpkg-buildpackage -b -us -uc
+      - name: Install it and run it
+        run: |
+          apt-get install -y ../balun_*_amd64.deb
+          balun --version
+          test -x /usr/bin/balun-gui
+          dpkg -s balun | grep -i '^Depends:.*sdl'
+
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install the build tools (with [multilib])
+        run: |
+          printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
+          pacman -Syu --noconfirm --needed base-devel git pkgconf sdl2 lib32-glibc lib32-gcc-libs
+          useradd -m builder
+      - uses: actions/checkout@v4
+      - name: .SRCINFO matches the PKGBUILD
+        run: |
+          for p in balun balun-bin; do
+            cp -r packaging/arch/$p /home/builder/$p
+          done
+          chown -R builder /home/builder
+          for p in balun balun-bin; do
+            su builder -c "cd /home/builder/$p && makepkg --printsrcinfo" > /tmp/$p.srcinfo
+            diff -u packaging/arch/$p/.SRCINFO /tmp/$p.srcinfo
+          done
+      - name: Build balun (the source package) from this commit
+        run: |
+          git config --global --add safe.directory "$PWD"
+          v=$(sed -n 's/^pkgver=//p' packaging/arch/balun/PKGBUILD)
+          git archive --format=tar.gz --prefix=balun-$v/ -o /home/builder/balun/balun-$v.tar.gz HEAD
+          chown -R builder /home/builder
+          su builder -c "cd /home/builder/balun && makepkg --skipchecksums --noconfirm"
+          pacman -U --noconfirm /home/builder/balun/balun-*.pkg.tar.zst
+          balun --version
+          test -x /usr/bin/balun-gui
+      - name: Build balun-bin from the release (once it exists)
+        run: |
+          v=$(sed -n 's/^pkgver=//p' packaging/arch/balun-bin/PKGBUILD)
+          if ! curl -sfIL -o /dev/null "https://github.com/BooleSystems/balun/releases/download/v$v/balun-$v-linux-i686"; then
+            echo "::notice::no release v$v yet, balun-bin not checked"
+            exit 0
+          fi
+          su builder -c "cd /home/builder/balun-bin && makepkg --noconfirm"
+          pacman -Rns --noconfirm balun
+          pacman -U --noconfirm /home/builder/balun-bin/balun-bin-*.pkg.tar.zst
+          balun --version
+          ! ldd /usr/bin/balun-gui | grep 'not found'
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install with Scoop (once the release exists)
+        shell: pwsh
+        run: |
+          $v = (Get-Content bucket/balun.json | ConvertFrom-Json).version
+          try {
+            Invoke-WebRequest -Method Head -UseBasicParsing "https://github.com/BooleSystems/balun/releases/download/v$v/balun.exe" | Out-Null
+          } catch {
+            Write-Output "::notice::no release v$v yet, Scoop not checked"
+            exit 0
+          }
+          iex "& {$(irm get.scoop.sh)} -RunAsAdmin"
+          $scoop = "$env:USERPROFILE\scoop"
+          & "$scoop\shims\scoop.cmd" install "$PWD\bucket\balun.json"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$scoop\shims\balun.exe" --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path "$scoop\apps\balun\current\balun-gui.exe")) { exit 1 }
+      - name: Check the winget manifests
+        shell: pwsh
+        run: |
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            winget validate --manifest packaging\winget
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          } else {
+            Write-Output "::notice::winget is not on this runner, manifests not validated"
+          }

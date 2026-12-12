@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: BooleSystems <balun@boolesystems.invalid>
+#
+# Builds Balun from source. balun is a static 32-bit x86 program, so this
+# needs the [multilib] repository (lib32-glibc). Without multilib, use
+# balun-bin, which installs the binaries of the GitHub release.
+
+pkgname=balun
+pkgver=0.3.0
+pkgrel=1
+pkgdesc="Run BooleOS programs on Linux"
+arch=('x86_64')
+url="https://github.com/BooleSystems/balun"
+license=('GPL-3.0-or-later')
+depends=('sdl2')
+makedepends=('gcc' 'make' 'pkgconf' 'lib32-glibc' 'lib32-gcc-libs')
+conflicts=('balun-bin')
+# balun is linked statically with its own flags (see the Makefile)
+options=('!lto' '!debug')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('9115a0bec0d61a3489571b5a32f321ea07add38c94a436404d89dc5466bb7eb9')
+
+build() {
+  cd "$pkgname-$pkgver"
+  make
+  make gui
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  ./build/balun --version
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 build/balun "$pkgdir/usr/bin/balun"
+  install -Dm755 build/balun-gui "$pkgdir/usr/bin/balun-gui"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}
