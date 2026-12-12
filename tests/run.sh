@@ -145,6 +145,10 @@ if run selftest 0 "" -- --disk "$D" --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
     failures=$(grep '^\[FAIL\]' "$LAST_OUT" || true)
     if [ -n "$failures" ]; then bad selftest "failures: $failures"
     elif ! grep -qE 'Selftest: ([0-9]+)/\1 passed' "$LAST_OUT"; then bad selftest "$(grep 'Selftest:' "$LAST_OUT")"
+    # BooleOS 0.30, check 44: three children fault, each ends alone
+    elif grep -q 'a fault in a program ends only that program' "$LAST_OUT" &&
+         [ "$(grep -c '^\[FAULT\] stopped selftest (pid' "$LAST_OUT")" != 3 ]; then
+        bad selftest "expected 3 [FAULT] stopped lines (check 44)"
     else ok selftest; grep 'Selftest:' "$LAST_OUT" | sed 's/^/      /'; fi
 fi
 

@@ -112,11 +112,33 @@ void guest_start(const uint8_t *data, uint32_t size, const elf_info_t *info) {
 
 /* A CPU exception in user code halts BooleOS (the crash screen): the
    session ends. */
+/* A CPU fault in a program ends only that program, as on BooleOS since
+   0.30 (kernel/syscall.c, syscall_fault_exit). The first program is the
+   exception, like BooleOS's boot shell: nothing would start it again, so a
+   fault there ends the session with the fault's exit code. */
 void core_guest_fault(const char *what, uint32_t eip, uint32_t addr, int code) {
     proc_ent_t *me = ptab_self();
-    balun_err("%s (pid %u) crashed: %s, eip=0x%08x, address=0x%08x\n",
-              g_self.name, me ? me->pid : 0, what, eip, addr);
-    session_end(code);
+    if (!me || me->pid == 1) {
+        balun_err("%s (pid %u) crashed: %s, eip=0x%08x, address=0x%08x\n",
+                  g_self.name, me ? me->pid : 0, what, eip, addr);
+        session_end(code);
+    }
+    con_color(12, 0);                      /* light red, as the kernel prints it */
+    con_puts("[FAULT] stopped ");
+    con_puts(g_self.name);
+    con_puts(" (pid ");
+    con_put_dec(me->pid);
+    con_puts("): ");
+    con_puts(what);
+    con_puts(" at ");
+    con_put_hex(eip);
+    if (strncmp(what, "#PF", 3) == 0) {    /* only a page fault has an address */
+        con_puts(", address ");
+        con_put_hex(addr);
+    }
+    con_puts("\n");
+    con_color(7, 0);
+    guest_exit(code);
 }
 
 void guest_exit(int code) {

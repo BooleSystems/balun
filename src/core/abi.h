@@ -3,7 +3,8 @@
  *
  * Copied by hand from the BooleOS tree (kernel/syscall.h, kernel/abi_note.h,
  * kernel/input_event.h, kernel/nos_errno.h, kernel/clock_ping.h,
- * kernel/exec.c, kernel/elf.h, kernel/syscall.c) at BooleOS 0.29.0.
+ * kernel/exec.c, kernel/elf.h, kernel/syscall.c) at BooleOS 0.30.0
+ * (0.30 changed no system call: the program ABI is still 0.29).
  * tools/check-abi.sh compares the syscall numbers, the error codes and the
  * ABI version with a BooleOS checkout, and CI runs it, so a renumbered or
  * new call shows up as a failed check instead of a silent difference.
