@@ -5,7 +5,7 @@ it can be installed and updated with the system's package manager.
 
 | System | Package manager | Files here | Where it is published |
 |--------|-----------------|------------|-----------------------|
-| Fedora | dnf (COPR) | `rpm/balun.spec`, `../.copr/Makefile` | a COPR project `balun` |
+| Fedora | dnf (COPR) | `rpm/balun.spec`, `../.copr/Makefile` | the COPR project `shannondev/balun` |
 | openSUSE | zypper (OBS) | `rpm/balun.spec`, `obs/_service` | an OBS project |
 | Debian, Ubuntu | apt (OBS) | `../debian/`, `obs/balun.dsc`, `obs/_service` | the same OBS project |
 | Arch | AUR helper (yay, paru) | `arch/balun/` (from source, needs [multilib]), `arch/balun-bin/` (release binaries) | the AUR |
@@ -38,11 +38,12 @@ These need accounts of the project's owner, so they are set up by hand once.
 After that the release workflow sends every new version on by itself, using
 the repository secrets named below. A missing secret only skips its step.
 
-- **COPR (Fedora):** a Fedora account; a COPR project `balun` with the
-  Fedora chroots (x86_64). Its API token (`~/.config/copr` from
-  https://copr.fedorainfracloud.org/api/) goes in the `COPR_CONFIG` secret.
-  The release workflow asks for a build from the commit with the hashes
-  (method `make_srpm`, spec `packaging/rpm/balun.spec`).
+- **COPR (Fedora):** the Fedora account `shannondev` and its COPR project
+  `balun` (`shannondev/balun`), with the Fedora chroots (x86_64). Its API
+  token (`~/.config/copr` from https://copr.fedorainfracloud.org/api/) goes
+  in the `COPR_CONFIG` secret. The release workflow asks for a build from
+  the commit with the hashes (method `make_srpm`); the `copr` workflow asks
+  for one by hand, from any branch or tag (the first build, a rebuild).
 - **AUR (Arch):** an AUR account with an SSH key. The packages `balun` and
   `balun-bin` are created by the first push; the private key goes in the
   `AUR_SSH_KEY` secret.

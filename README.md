@@ -56,9 +56,19 @@ scoop bucket add balun https://github.com/BooleSystems/balun
 scoop install balun/balun
 ```
 
-`scoop update balun` gets a new version. Packages for Fedora (COPR), Arch
-(AUR), Debian, Ubuntu and openSUSE (OBS) and winget are prepared in
-[packaging/](packaging/README.md) and come as soon as they are published.
+`scoop update balun` gets a new version.
+
+On Fedora, from [COPR](https://copr.fedorainfracloud.org/coprs/shannondev/balun/)
+(once its first build is done); `dnf upgrade` gets new versions:
+
+```
+sudo dnf copr enable shannondev/balun
+sudo dnf install balun
+```
+
+Packages for Arch (AUR), Debian, Ubuntu and openSUSE (OBS) and winget are
+prepared in [packaging/](packaging/README.md) and come as soon as they are
+published.
 
 On Linux, `balun` and `balun-gui` have to sit in the same directory (balun
 looks for the window helper next to itself); every package does that.

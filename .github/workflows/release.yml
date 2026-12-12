@@ -220,13 +220,14 @@ jobs:
     env:
       COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
     steps:
+      # The COPR project is shannondev/balun (the owner's Fedora account).
       - name: Ask COPR for a build of stable
         if: ${{ env.COPR_CONFIG != '' }}
         run: |
           pipx install copr-cli
           mkdir -p ~/.config
           printf '%s\n' "$COPR_CONFIG" > ~/.config/copr
-          copr-cli buildscm balun --clone-url "https://github.com/$REPO.git" \
+          copr-cli buildscm shannondev/balun --clone-url "https://github.com/$REPO.git" \
             --commit "${{ needs.manifests.outputs.commit }}" \
             --method make_srpm --spec packaging/rpm/balun.spec --nowait
       - if: ${{ env.COPR_CONFIG == '' }}

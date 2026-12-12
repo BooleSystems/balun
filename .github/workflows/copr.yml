@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Asks COPR (shannondev/balun) for a build of one branch or tag, by hand:
+# for the first build after the project is made, or to rebuild. Releases
+# need nothing from here: release.yml asks COPR for each new version.
+name: copr
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: branch, tag or commit to build
+        default: stable
+
+permissions:
+  contents: read
+
+jobs:
+  copr:
+    runs-on: ubuntu-latest
+    env:
+      COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+      REF: ${{ inputs.ref }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Ask COPR for a build
+        if: ${{ env.COPR_CONFIG != '' }}
+        run: |
+          pipx install copr-cli
+          mkdir -p ~/.config
+          printf '%s\n' "$COPR_CONFIG" > ~/.config/copr
+          copr-cli buildscm shannondev/balun --clone-url "https://github.com/$REPO.git" \
+            --commit "$REF" --method make_srpm
+      - name: No secret
+        if: ${{ env.COPR_CONFIG == '' }}
+        run: |
+          echo "::error::COPR_CONFIG is not set"
+          exit 1

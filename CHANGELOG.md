@@ -16,6 +16,9 @@
 - `make install` (both programs into `$(PREFIX)/bin`) and
   `tools/packaging.py` (version and hashes of every package). The
   maintainer is BooleSystems <theshannondev@gmail.com>.
+- Fedora packages come from the COPR project `shannondev/balun`
+  (`dnf copr enable shannondev/balun`); the `copr` workflow asks it for a
+  build by hand.
 
 ### Fixed
 
