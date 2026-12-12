@@ -22,9 +22,11 @@ its checks.
 | 0.1.0 | 0.28        | BooleOS 0.28.0-nightly  |
 | 0.1.1 | 0.28        | BooleOS 0.28.0 (stable) |
 
-Each Balun release is tested against the latest BooleOS release (BooleOS's
-`stable` branch). BooleOS's `nightly` is only watched, as a warning of what
-the next release will change.
+Each Balun release targets the latest BooleOS release (BooleOS's `stable`
+branch): every new BooleOS stable version gets a Balun version that follows
+it (new system calls, a new ABI version) and is tested against it. BooleOS's
+`nightly` is only watched, as a warning of what the next release will
+change. The steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Every BooleOS program built since 0.28 carries an ABI note. `balun --info
 PROGRAM` prints the ABI a program was built for. A program built for a newer

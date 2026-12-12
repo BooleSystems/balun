@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- CONTRIBUTING.md: each Balun release follows the latest BooleOS stable
+  release, and the steps to update Balun when a new one comes out.
+
 ## [0.1.1] - BooleOS selftest 41/41
 
 Tested against BooleOS 0.28.0 (stable).
