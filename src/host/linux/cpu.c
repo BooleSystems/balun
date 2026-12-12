@@ -45,8 +45,23 @@ void host_guest_resume_at(void *ctx, uint32_t eip, uint32_t esp) {
     greg_t *g = uc->uc_mcontext.gregs;
     g[REG_EIP] = (greg_t)eip;
     g[REG_ESP] = g[REG_UESP] = (greg_t)esp;
-    g[REG_EBX] = g[REG_ECX] = g[REG_EDX] = g[REG_ESI] = g[REG_EDI] = g[REG_EBP] = 0;
-    g[REG_EFL] &= ~(greg_t)0x400;   /* DF */
+    g[REG_EAX] = g[REG_EBX] = g[REG_ECX] = g[REG_EDX] = g[REG_ESI] = g[REG_EDI] = g[REG_EBP] = 0;
+    g[REG_EFL] = 0x202;             /* IF only, DF clear (BooleOS 0.31 start state) */
+    /* The floating point state sigreturn restores, as after fninit and
+       ldmxcsr 0x1F80. The frame is the kernel's struct _fpstate (32-bit):
+       the fsave header (cw, sw, tag first) is converted into the fxsave
+       image on restore; mxcsr is at byte 136 of it when magic (byte 110)
+       is 0, which means the fxsave image is there. */
+    uint8_t *fp = (uint8_t *)uc->uc_mcontext.fpregs;
+    if (fp) {
+        uint32_t cw = 0xFFFF037Fu, sw = 0xFFFF0000u, tag = 0xFFFFFFFFu;
+        memcpy(fp + 0, &cw, 4);
+        memcpy(fp + 4, &sw, 4);
+        memcpy(fp + 8, &tag, 4);
+        uint16_t magic;
+        memcpy(&magic, fp + 110, 2);
+        if (magic == 0) { uint32_t mx = 0x1F80; memcpy(fp + 136, &mx, 4); }
+    }
 }
 
 static const char *fault_name(int sig, siginfo_t *si) {
@@ -135,6 +150,11 @@ void host_guest_enter(uint32_t entry, uint32_t esp) {
     balun_jump_entry = entry;
     balun_jump_esp = esp;
     __asm__ volatile(
+        "fninit\n\t"
+        "pushl $0x1f80\n\t"
+        "ldmxcsr (%esp)\n\t"
+        "movl $0x202, (%esp)\n\t"
+        "popfl\n\t"
         "movl balun_jump_esp, %esp\n\t"
         "cld\n\t"
         "xorl %eax, %eax\n\t"

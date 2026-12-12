@@ -100,6 +100,59 @@ int guest_load(const uint8_t *data, uint32_t size, const elf_info_t *info, uint3
     return 0;
 }
 
+/* ── the start stack (BooleOS 0.31) ───────────────────────────── */
+#define START_ARGV_MAX 33
+#define START_TOP      (USER_STACK_VIRT + USER_STACK_SIZE)
+
+/* kernel/exec.c, exec_build_start_stack(): argc, argv and an empty envp at
+   the top of the stack, as if _start(argc, argv, envp) had been called.
+   argv[0] is the name the program was started by, the argument is split at
+   spaces and tabs. Built in page, the stack's top page as it will be; the
+   result is the new esp. */
+uint32_t start_stack_build(uint8_t page[4096], const char *name, const char *arg) {
+    uint32_t va_top = START_TOP, va_page = va_top - 4096;
+    uint32_t nlen = 0, alen = 0;
+    memset(page, 0, 4096);
+    while (name[nlen] && nlen < 63) nlen++;
+    while (arg && arg[alen] && alen < 63) alen++;
+
+    uint32_t str_va = (va_top - (nlen + 1) - (alen + 1)) & ~3u;
+    uint8_t *str = page + (str_va - va_page);
+    uint32_t argv_va[START_ARGV_MAX];
+    uint32_t argc = 0;
+
+    memcpy(str, name, nlen);
+    str[nlen] = 0;
+    argv_va[argc++] = str_va;
+    uint8_t *a = str + nlen + 1;
+    uint32_t a_va = str_va + nlen + 1;
+    if (alen) memcpy(a, arg, alen);
+    a[alen] = 0;
+    for (uint32_t i = 0; i < alen; i++) {
+        if (a[i] == ' ' || a[i] == '\t') { a[i] = 0; continue; }
+        if ((i == 0 || a[i - 1] == 0) && argc < START_ARGV_MAX)
+            argv_va[argc++] = a_va + i;
+    }
+
+    uint32_t words = 3 + argc + 1 + 1;
+    uint32_t argc_va = (str_va - words * 4) & ~15u;
+    uint32_t w[3 + START_ARGV_MAX + 2];
+    w[0] = argc;
+    w[1] = argc_va + 12;
+    w[2] = argc_va + 12 + (argc + 1) * 4;
+    for (uint32_t i = 0; i < argc; i++) w[3 + i] = argv_va[i];
+    w[3 + argc] = 0;
+    w[4 + argc] = 0;
+    memcpy(page + (argc_va - va_page), w, words * 4);
+    memset(page + (argc_va - va_page) - 4, 0, 4);   /* the return address */
+    return argc_va - 4;
+}
+
+/* Copies a built top page onto the mapped stack. */
+void start_stack_place(const uint8_t page[4096]) {
+    memcpy((void *)(uintptr_t)(START_TOP - 4096), page, 4096);
+}
+
 /* ── start, fault, exit ───────────────────────────────────────── */
 void guest_start(const uint8_t *data, uint32_t size, const elf_info_t *info) {
     uint32_t entry;
@@ -107,7 +160,10 @@ void guest_start(const uint8_t *data, uint32_t size, const elf_info_t *info) {
         balun_err("could not map %s at its addresses\n", g_self.name);
         host_exit(BALUN_EXIT_LOAD);
     }
-    host_guest_enter(entry, USER_STACK_VIRT + USER_STACK_SIZE);
+    static uint8_t page[4096];
+    uint32_t esp = start_stack_build(page, g_self.name, g_self.arg);
+    start_stack_place(page);
+    host_guest_enter(entry, esp);
 }
 
 /* A CPU exception in user code halts BooleOS (the crash screen): the

@@ -1,9 +1,9 @@
 # Changelog
 
-## [0.3.0] - Windows, a window, BooleOS 0.30
+## [0.3.0] - Windows, a window, BooleOS 0.31
 
-Tested against BooleOS 0.30.0 (stable), on Linux and on Windows: selftest
-44/44 on both.
+Tested against BooleOS 0.31.0 (stable), on Linux and on Windows: selftest
+47/47 on both.
 
 ### Added
 - Windows host (`src/host/windows/`): `balun.exe`, a 32-bit MinGW-w64
@@ -24,10 +24,25 @@ Tested against BooleOS 0.30.0 (stable), on Linux and on Windows: selftest
   (Wayland first, X11 without it, the person's `SDL_VIDEODRIVER` wins). CI runs every test on Windows too, against BooleOS `stable` and
   `nightly`, and builds `balun-gui` on both hosts.
 
+- `seek` (45), as in BooleOS 0.31: moves the position of a ramfs or disk
+  file from the start, the current position or the end; -ESPIPE for a pipe
+  or the screen, -EINVAL past the end or before the start.
+
 ### Changed
-- Follows BooleOS 0.30: a CPU fault in any program but the first prints
-  BooleOS's `[FAULT] stopped` line and ends only that program (selftest
-  check 44). The ABI is still 0.29.
+- ABI 0.31. Follows BooleOS 0.30: a CPU fault in any program but the first
+  prints BooleOS's `[FAULT] stopped` line and ends only that program
+  (selftest check 44).
+- Follows BooleOS 0.31: a program starts with `argc`, `argv` and an empty
+  `envp` on its stack (the argument split at spaces and tabs), the general
+  registers zero, only IF set in EFLAGS, the x87 unit as after `fninit` and
+  MXCSR 0x1F80. `getarg` returns each process's own argument, not the
+  last one any program passed to `exec`. The `[EXEC] spawned` line shows
+  that first esp.
+- A write to a disk file moves the size `seek` sees from the end.
+- Guest programs built with the host gcc use `-fno-omit-frame-pointer`:
+  GCC 13 stores the result of `__builtin_ia32_readeflags_u32` to the wrong
+  stack slot when it addresses it from esp (selftest check 47 read 0
+  instead of the start flags).
 - While a program owns the screen, what it writes to the console goes to
   the serial log only, as on BooleOS.
 

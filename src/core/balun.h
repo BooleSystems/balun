@@ -96,7 +96,6 @@ typedef struct {
     int      end_code;                  /* exit code asked for by shutdown / a crash */
     int      ending;
     uint64_t start_ns;                  /* uptime() counts from here */
-    char     exec_arg[EXEC_ARG_MAX];    /* one global in the kernel too (syscall.c) */
     int      raw_mode_pid;              /* likewise: -1 = nobody */
     proc_ent_t p[PROCESS_MAX];
 } proc_table_t;
@@ -122,10 +121,16 @@ void      session_end(int code) __attribute__((noreturn));
 /* ── per-process guest state (guest.c / sys.c) ────────────────── */
 typedef struct {
     char     name[PROCESS_NAME_MAX];
+    char     arg[EXEC_ARG_MAX];  /* what SYS_GETARG returns: per process since BooleOS 0.31 */
     int      stdin_redirect;     /* guest fd, or -1 */
     int      stdout_redirect;
 } gproc_t;
 extern gproc_t g_self;
+
+/* The start stack (BooleOS 0.31, kernel/exec.c): argc, argv and envp built
+   into the stack's top page; returns the program's first esp. */
+uint32_t start_stack_build(uint8_t page[4096], const char *name, const char *arg);
+void     start_stack_place(const uint8_t page[4096]);
 
 /* Loads a program into this (fresh or forked) process and returns its entry
    point; the caller jumps to it. -1 on failure (already reported). */

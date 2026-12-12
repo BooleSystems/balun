@@ -413,6 +413,7 @@ int fs_write(gfd_t *f, const void *buf, uint32_t len) {
     if (f->kind == FD_DISK) {
         int put = host_file_write_at(f->hf, buf, len, f->pos);
         if (put > 0) f->pos += (uint32_t)put;
+        if (f->pos > f->size) f->size = f->pos;   /* SEEK_END sees what was written */
         return put < 0 ? -NOS_EIO : put;
     }
     if (f->kind == FD_PIPE_W) {
@@ -425,7 +426,10 @@ int fs_write(gfd_t *f, const void *buf, uint32_t len) {
 int fs_write_all(gfd_t *f, const void *buf, uint32_t len) {
     if (f->kind != FD_DISK) return -NOS_EBADF;
     if (host_file_truncate(f->hf, 0) < 0) return -NOS_EIO;
-    return host_file_write_at(f->hf, buf, len, 0) == (int)len ? 0 : -NOS_EIO;
+    f->size = 0;
+    if (host_file_write_at(f->hf, buf, len, 0) != (int)len) return -NOS_EIO;
+    f->size = len;
+    return 0;
 }
 
 int fs_pipe(int fds[2]) {

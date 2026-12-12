@@ -3,8 +3,8 @@
  *
  * Copied by hand from the BooleOS tree (kernel/syscall.h, kernel/abi_note.h,
  * kernel/input_event.h, kernel/nos_errno.h, kernel/clock_ping.h,
- * kernel/exec.c, kernel/elf.h, kernel/syscall.c) at BooleOS 0.30.0
- * (0.30 changed no system call: the program ABI is still 0.29).
+ * kernel/exec.c, kernel/elf.h, kernel/syscall.c) at BooleOS 0.31.0
+ * (ABI 0.31: SYS_SEEK and the start stack).
  * tools/check-abi.sh compares the syscall numbers, the error codes and the
  * ABI version with a BooleOS checkout, and CI runs it, so a renumbered or
  * new call shows up as a failed check instead of a silent difference.
@@ -16,7 +16,7 @@
 
 /* The BooleOS syscall ABI this Balun implements (kernel/abi_note.h). */
 #define BALUN_ABI_MAJOR 0
-#define BALUN_ABI_MINOR 29
+#define BALUN_ABI_MINOR 31
 
 /* System call numbers (kernel/syscall.h). MinGW's stdio.h has a SYS_OPEN
    of its own; BooleOS's wins here. */
@@ -65,9 +65,10 @@
 #define SYS_FB_BLIT       42
 #define SYS_CLOCK         43
 #define SYS_ICMP_ECHO     44
-#define SYS_COUNT         45   /* one past the highest number */
+#define SYS_SEEK          45
+#define SYS_COUNT         46   /* one past the highest number */
 
-/* Error codes (kernel/nos_errno.h, ABI 0.29). A call that fails returns
+/* Error codes (kernel/nos_errno.h, ABI 0.31). A call that fails returns
    minus one of these; the numbers are Linux's for the same meaning. */
 #define NOS_EPERM          1
 #define NOS_ENOENT         2
@@ -86,6 +87,7 @@
 #define NOS_EINVAL        22
 #define NOS_EMFILE        24
 #define NOS_ENOSPC        28
+#define NOS_ESPIPE        29
 #define NOS_ERANGE        34
 #define NOS_ENOSYS        38
 #define NOS_ENOTEMPTY     39
@@ -98,6 +100,11 @@
 /* SYS_CLOCK and SYS_ICMP_ECHO (kernel/clock_ping.h). */
 #define NOS_CLOCK_MONOTONIC 0
 #define NOS_CLOCK_REALTIME  1
+
+/* SYS_SEEK (kernel/file_seek.h). */
+#define NOS_SEEK_SET 0
+#define NOS_SEEK_CUR 1
+#define NOS_SEEK_END 2
 
 typedef struct {
     uint32_t size;        /* sizeof(nos_echo_t) */

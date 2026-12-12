@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* balun/src/core/sys.c - the BooleOS system calls, answered on the host.
  *
- * Each call follows what kernel/syscall.c does in BooleOS 0.30: the same
+ * Each call follows what kernel/syscall.c does in BooleOS 0.31: the same
  * argument checks, the same return values (a failed call returns minus a
  * NOS_E* code, abi.h), the same text on the console.
  * Where the host has no counterpart (PCI, USB, network) the call
@@ -9,7 +9,7 @@
  * like QEMU's machine, see below). A call Balun cannot answer is
  * "unsupported": Balun says which call it was and stops, unless --lenient
  * is given. The framebuffer is a window (gui.c), or text mode without one.
- * Today every BooleOS 0.30 call is answered; --deny marks a call
+ * Today every BooleOS 0.31 call is answered; --deny marks a call
  * unsupported on purpose, to see whether a program needs it.
  */
 #include <stdio.h>
@@ -43,7 +43,7 @@ static const char *const g_names[SYS_COUNT] = {
     [SYS_UNLINK] = "unlink", [SYS_RMDIR] = "rmdir", [SYS_PING] = "ping",
     [SYS_USB_LIST] = "usb_list", [SYS_INPUT_EVENT] = "input_event",
     [SYS_FB_INFO] = "fb_info", [SYS_FB_TAKE] = "fb_take", [SYS_FB_BLIT] = "fb_blit",
-    [SYS_CLOCK] = "clock", [SYS_ICMP_ECHO] = "icmp_echo",
+    [SYS_CLOCK] = "clock", [SYS_ICMP_ECHO] = "icmp_echo", [SYS_SEEK] = "seek",
 };
 
 const char *sys_name(uint32_t num) {
@@ -241,7 +241,9 @@ static uint32_t sys_fork(void) {
     return pid;
 }
 
-static int g_exec_jump;   /* set in the child of an exec: the result is an entry point */
+static int g_exec_jump;        /* set in the child of an exec: the result is an entry point */
+static uint32_t g_exec_esp;    /* and this the program's first esp */
+static uint8_t g_exec_page[4096];   /* the new program's top stack page, built before the fork */
 
 static void exec_fail(const char *what, const char *name) {
     con_color(C_LIGHT_RED, C_BLACK);
@@ -253,7 +255,7 @@ static void exec_fail(const char *what, const char *name) {
 
 /* kernel/exec.c: finds, checks and starts a program. stdin_src/stdout_src
    are guest fds of the caller (exec_pipe) or -1. Returns the new pid. */
-static uint32_t do_exec(const char *name, int stdin_src, int stdout_src) {
+static uint32_t do_exec(const char *name, const char *arg, int stdin_src, int stdout_src) {
     uint8_t *data = NULL;
     uint32_t size = 0;
     int r = fs_read_whole(name, &data, &size);
@@ -298,13 +300,14 @@ static uint32_t do_exec(const char *name, int stdin_src, int stdout_src) {
         return E(EAGAIN);   /* the process table is full */
     }
 
+    uint32_t esp = start_stack_build(g_exec_page, name, arg);
     con_color(C_LIGHT_GREEN, C_BLACK);
     con_puts("[EXEC] spawned: ");
     con_puts(name);
     con_puts(" entry=");
     con_put_hex(info.entry);
     con_puts(" esp=");
-    con_put_hex(USER_STACK_VIRT + USER_STACK_SIZE);
+    con_put_hex(esp);
     con_puts("\n");
     con_color(C_LIGHT_GREY, C_BLACK);
 
@@ -321,7 +324,9 @@ static uint32_t do_exec(const char *name, int stdin_src, int stdout_src) {
     e->host_pid = host_self();
     pages_set_slot((int)(e - g_ptab->p));   /* before the old program's memory goes */
     g_exec_jump = 1;
+    g_exec_esp = esp;
     snprintf(g_self.name, sizeof(g_self.name), "%s", name);
+    snprintf(g_self.arg, sizeof(g_self.arg), "%s", arg);
     g_self.stdin_redirect = g_self.stdout_redirect = -1;
     gfd_t keep_in = { 0 }, keep_out = { 0 };
     int have_in = 0, have_out = 0;
@@ -346,6 +351,7 @@ static uint32_t do_exec(const char *name, int stdin_src, int stdout_src) {
         guest_exit(BALUN_EXIT_LOAD);
     }
     free(data);
+    start_stack_place(g_exec_page);
     return entry;   /* core_syscall turns this into a jump */
 }
 
@@ -353,15 +359,14 @@ static uint32_t do_exec(const char *name, int stdin_src, int stdout_src) {
 static uint32_t sys_exec(uint32_t uname, uint32_t uarg) {
     char name[USER_STR_MAX];
     if (user_str(uname, name) < 0) return E(EFAULT);
-    g_ptab->exec_arg[0] = '\0';
-    if (uarg) guest_str(uarg, g_ptab->exec_arg, EXEC_ARG_MAX);
-    return do_exec(name, -1, -1);
+    char arg[EXEC_ARG_MAX] = "";
+    if (uarg) guest_str(uarg, arg, EXEC_ARG_MAX);
+    return do_exec(name, arg, -1, -1);
 }
 
 static uint32_t sys_exec_pipe(uint32_t uname, uint32_t in_fd, uint32_t out_fd) {
     char name[USER_STR_MAX];
     if (user_str(uname, name) < 0) return E(EFAULT);
-    g_ptab->exec_arg[0] = '\0';
     int in = -1, out = -1;
     if (in_fd != NO_FD) {
         if (in_fd < FD_BASE || !fs_get(in_fd)) return E(EBADF);
@@ -371,15 +376,15 @@ static uint32_t sys_exec_pipe(uint32_t uname, uint32_t in_fd, uint32_t out_fd) {
         if (out_fd < FD_BASE || !fs_get(out_fd)) return E(EBADF);
         out = (int)out_fd;
     }
-    return do_exec(name, in, out);
+    return do_exec(name, "", in, out);
 }
 
 static uint32_t sys_getarg(uint32_t ubuf, uint32_t len) {
     if (!ubuf || len == 0) return E(EINVAL);
     uint32_t n = 0;
-    while (n < len - 1 && g_ptab->exec_arg[n]) {
+    while (n < len - 1 && g_self.arg[n]) {
         if (pages_prepare_write(ubuf + n, 1) < 0) return E(EFAULT);
-        *(char *)(uintptr_t)(ubuf + n) = g_ptab->exec_arg[n];
+        *(char *)(uintptr_t)(ubuf + n) = g_self.arg[n];
         n++;
     }
     if (pages_prepare_write(ubuf + n, 1) == 0) *(char *)(uintptr_t)(ubuf + n) = '\0';
@@ -505,6 +510,32 @@ static uint32_t sys_clock(uint32_t which, uint32_t uns) {
     return 0;
 }
 
+/* SYS_SEEK (BooleOS 0.31, kernel/syscall.c sys_seek): the offset is an
+   int64 read as the request and overwritten with the new position. */
+static uint32_t sys_seek(uint32_t fd, uint32_t uoff, uint32_t whence) {
+    int64_t off;
+    if (!guest_ptr_valid(uoff, sizeof off)) return E(EFAULT);
+    memcpy(&off, (const void *)(uintptr_t)uoff, sizeof off);
+    if (fd == 0 && g_self.stdin_redirect >= 0)       fd = (uint32_t)g_self.stdin_redirect;
+    else if (fd == 1 && g_self.stdout_redirect >= 0) fd = (uint32_t)g_self.stdout_redirect;
+    if (fd < FD_BASE) return fd <= 2 ? E(ESPIPE) : E(EBADF);
+    gfd_t *f = fs_get(fd);
+    if (!f) return E(EBADF);
+    if (f->kind != FD_RAMFS && f->kind != FD_DISK) return E(ESPIPE);
+    int64_t base;
+    if (whence == NOS_SEEK_SET)      base = 0;
+    else if (whence == NOS_SEEK_CUR) base = (int64_t)f->pos;
+    else if (whence == NOS_SEEK_END) base = (int64_t)f->size;
+    else return E(EINVAL);
+    if (off > ((int64_t)1 << 40) || off < -((int64_t)1 << 40)) return E(EINVAL);
+    int64_t np = base + off;
+    if (np < 0 || np > (int64_t)f->size) return E(EINVAL);
+    f->pos = (uint32_t)np;
+    if (pages_prepare_write(uoff, sizeof np) < 0) return E(EFAULT);
+    memcpy((void *)(uintptr_t)uoff, &np, sizeof np);
+    return 0;
+}
+
 /* SYS_ICMP_ECHO: the request is checked like the kernel checks it, then the
    answer is a BooleOS machine's without a network card: -ENODEV. */
 static uint32_t sys_icmp_echo(uint32_t ureq) {
@@ -623,6 +654,7 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
     case SYS_PAGEREF:      return pages_refcount(a);
     case SYS_CLOCK:        return sys_clock(a, b);
     case SYS_ICMP_ECHO:    return sys_icmp_echo(a);
+    case SYS_SEEK:         return sys_seek(a, b, c);
     default:
         /* like the kernel: -ENOSYS, and a line in the serial log only */
         serial_log("[SYSCALL] unknown number: %u (pid %u)\n", num, my_pid());
@@ -633,7 +665,7 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
        with a fresh stack and clear registers, like a newly spawned task */
     if (g_exec_jump) {
         g_exec_jump = 0;
-        host_guest_resume_at(ctx, r, USER_STACK_VIRT + USER_STACK_SIZE);
+        host_guest_resume_at(ctx, r, g_exec_esp);
         return 0;
     }
     return r;

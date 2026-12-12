@@ -163,7 +163,7 @@ int main(int argc, char **argv) {
     ptab_init();
     pages_init();
     fs_init();
-    snprintf(g_ptab->exec_arg, sizeof(g_ptab->exec_arg), "%s", arg ? arg : "");
+    snprintf(g_self.arg, sizeof(g_self.arg), "%s", arg ? arg : "");
 
     /* PROGRAM: a file here, else a BooleOS name */
     uint8_t *data = NULL;

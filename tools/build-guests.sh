@@ -24,8 +24,11 @@ elif command -v i686-elf-gcc >/dev/null 2>&1; then
     CC=i686-elf-gcc; OBJCOPY=i686-elf-objcopy
 else
     # Host gcc: no PIE, no build-id note, static, so the result is laid out
-    # like an i686-elf-gcc build.
-    CC="gcc -fno-pie -no-pie -static -Wl,--build-id=none -fno-asynchronous-unwind-tables"
+    # like an i686-elf-gcc build. A frame pointer because GCC 13 writes the
+    # result of __builtin_ia32_readeflags_u32 ("pushf; pop N(%esp)") to the
+    # wrong slot when it addresses it from esp (the CPU adds N after the
+    # pop); the selftest's start-flags check reads it.
+    CC="gcc -fno-pie -no-pie -static -Wl,--build-id=none -fno-asynchronous-unwind-tables -fno-omit-frame-pointer"
     OBJCOPY=objcopy
 fi
 echo "guests: BooleOS $(sed -n 's/^#define BOOLEOS_VERSION *"\(.*\)"/\1/p' "$BOOLEOS/kernel/version.h") with $CC"
