@@ -90,7 +90,9 @@ jobs:
           mkdir -p ~/rpmbuild/SOURCES out
           curl -sSfL -o ~/rpmbuild/SOURCES/balun-$v.tar.gz \
             "https://github.com/$REPO/archive/$TAG/balun-$v.tar.gz"
-          grep -q "^Version: *$v$" packaging/rpm/balun.spec
+          # the spec of this branch, set to the tag's version (a by-hand run
+          # for an older release)
+          sed -i "s/^Version:.*/Version:        $v/" packaging/rpm/balun.spec
           dnf -y builddep packaging/rpm/balun.spec
           rpmbuild -bb packaging/rpm/balun.spec --define "_rpmdir $PWD/out"
           mv out/x86_64/*.rpm out/
