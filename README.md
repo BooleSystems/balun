@@ -73,7 +73,7 @@ On Windows, `balun-gui.exe` is a 64-bit program (it shares only plain
 
 ```
 pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 mingw-w64-x86_64-pkgconf
-make gui HOST=windows GUI_CC=/mingw64/bin/gcc PKG_CONFIG=/mingw64/bin/pkg-config
+PATH=/mingw64/bin:$PATH make gui HOST=windows
 ```
 
 To build the BooleOS user programs and run the tests, point `BOOLEOS` at a

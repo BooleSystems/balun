@@ -103,7 +103,8 @@ jobs:
       - name: Build Balun
         run: |
           make clean && make HOST=windows
-          make gui HOST=windows GUI_CC=/mingw64/bin/gcc PKG_CONFIG=/mingw64/bin/pkg-config
+          # the 64-bit gcc finds its own DLLs only with /mingw64/bin on PATH
+          PATH=/mingw64/bin:$PATH make gui HOST=windows
 
       - name: Get the BooleOS programs
         uses: actions/download-artifact@v4
