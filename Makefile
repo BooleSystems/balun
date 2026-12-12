@@ -53,7 +53,8 @@ GUI     := $(BUILD)/balun-gui.exe
 GUI_CC  ?= $(CC)
 GUI_FLAGS = -std=gnu11 -O2 $(WARN) -static $(shell $(PKG_CONFIG) --cflags sdl2) \
              $(EXTRA_CFLAGS)
-GUI_LIBS  = $(shell $(PKG_CONFIG) --static --libs sdl2 | sed 's/-lSDL2main//; s/-mwindows//')
+# a console program (SDL's pkg-config asks for a GUI one with a WinMain)
+GUI_LIBS  = $(shell $(PKG_CONFIG) --static --libs sdl2 | sed 's/-lSDL2main//g; s/-mwindows//g') -mconsole
 # Balun's globals in sections of their own (src/host/windows/win.h)
 POSTCC   = $(OBJCOPY) --rename-section .data=.bndata --rename-section .bss=.bnbss $@
 else
