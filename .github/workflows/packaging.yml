@@ -56,7 +56,11 @@ jobs:
           rpmbuild --rebuild out/*.src.rpm --define "_rpmdir $PWD/out"
       - name: Install it and run it
         run: |
-          rpm -i out/x86_64/balun-*.rpm || zypper -n --no-gpg-checks in out/x86_64/balun-*.rpm
+          if command -v zypper >/dev/null; then
+            zypper -n --no-gpg-checks in out/x86_64/balun-*.rpm
+          else
+            dnf -y install out/x86_64/balun-*.rpm
+          fi
           balun --version
           test -x /usr/bin/balun-gui
           rpm -q --requires balun | grep -i sdl
@@ -74,7 +78,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            git build-essential dpkg-dev debhelper gcc-multilib libsdl2-dev pkgconf
+            ca-certificates git build-essential dpkg-dev debhelper gcc-multilib libsdl2-dev pkgconf
       - uses: actions/checkout@v4
       - name: Build the .deb
         run: dpkg-buildpackage -b -us -uc
