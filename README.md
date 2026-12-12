@@ -46,7 +46,7 @@ with no note at all (built before 0.28), runs with a warning.
 
 Each release has ready files on its
 [GitHub release page](https://github.com/BooleSystems/balun/releases): the
-Linux binaries, a `.deb` (Debian 12 and later, Ubuntu 22.04 and later), an
+Linux binaries, a `.deb` (Debian 12 and later, Ubuntu 24.04 and later), an
 `.rpm` (Fedora) and the Windows files.
 
 On Windows, [Scoop](https://scoop.sh) installs and updates it:

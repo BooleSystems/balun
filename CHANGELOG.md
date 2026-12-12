@@ -16,6 +16,11 @@
 - `make install` (both programs into `$(PREFIX)/bin`) and
   `tools/packaging.py` (version and hashes of every package).
 
+### Fixed
+
+- `balun-gui` builds with SDL older than 2.24 (Ubuntu 22.04 has 2.0.20):
+  it tries Wayland and then SDL's own choice through `SDL_VIDEODRIVER`.
+
 ### Changed
 
 - `CONTRIBUTING.md`: on each BooleOS stable release Balun's CI runs against

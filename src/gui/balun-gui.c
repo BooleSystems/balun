@@ -298,6 +298,7 @@ static int list_drivers(void) {
     return 0;
 }
 
+#if SDL_VERSION_ATLEAST(2, 24, 0) || defined(_WIN32)
 static int start_video(void) {
     const char *mine = getenv("SDL_VIDEODRIVER");
     int prefer = preferred && !(mine && *mine);
@@ -307,6 +308,22 @@ static int start_video(void) {
     SDL_ResetHint(SDL_HINT_VIDEODRIVER);   /* neither: whatever SDL finds */
     return SDL_Init(SDL_INIT_VIDEO);
 }
+#else
+/* SDL before 2.24 (Ubuntu 22.04 has 2.0.20) has no SDL_HINT_VIDEODRIVER or
+   SDL_ResetHint, and its SDL_VIDEODRIVER names a single driver: try the
+   first preferred one (Wayland), then whatever SDL finds (X11) */
+static int start_video(void) {
+    const char *mine = getenv("SDL_VIDEODRIVER");
+    if (!preferred || (mine && *mine)) return SDL_Init(SDL_INIT_VIDEO);
+    char first[32];
+    snprintf(first, sizeof(first), "%.*s", (int)strcspn(preferred, ","), preferred);
+    setenv("SDL_VIDEODRIVER", first, 1);
+    int r = SDL_Init(SDL_INIT_VIDEO);
+    unsetenv("SDL_VIDEODRIVER");
+    if (r == 0) return 0;
+    return SDL_Init(SDL_INIT_VIDEO);
+}
+#endif
 
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--video-drivers") == 0) return list_drivers();

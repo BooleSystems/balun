@@ -35,8 +35,11 @@ env:
   REPO: ${{ github.repository }}
 
 jobs:
+  # Debian 12: the .deb and balun-gui need glibc 2.36 and SDL 2.26, so they
+  # install on Debian 12 and later and Ubuntu 24.04 and later
   linux:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
+    container: debian:bookworm
     steps:
       - name: Check out the tag
         uses: actions/checkout@v4
@@ -49,8 +52,9 @@ jobs:
           path: pk
       - name: Install the build tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-multilib libsdl2-dev pkgconf debhelper dpkg-dev
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates build-essential gcc-multilib libsdl2-dev pkgconf debhelper dpkg-dev
       - name: Build the binaries and the .deb
         run: |
           v=${TAG#v}
