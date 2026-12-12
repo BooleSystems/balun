@@ -2,6 +2,8 @@
 # Balun: run BooleOS programs on another operating system (Linux or Windows).
 #
 #   make            build/balun (build/balun.exe with HOST=windows)
+#   make gui        build/balun-gui, the window for programs that draw
+#                   (needs SDL2: libsdl2-dev, or mingw-w64-i686-SDL2)
 #   make guests     the BooleOS user programs, from a BooleOS checkout
 #                   (BOOLEOS=../BooleOS), into build/guests
 #   make test       build, then run the tests in tests/
@@ -30,6 +32,7 @@ BUILD   ?= build
 HOST    ?= linux
 BOOLEOS ?= ../BooleOS
 WARN    := -Wall -Wextra -Wno-format-truncation
+PKG_CONFIG ?= pkg-config
 
 ifeq ($(HOST),windows)
 ifeq ($(origin CC),default)
@@ -45,6 +48,11 @@ LDFLAGS := -static -Wl,--image-base,0x10000000 -Wl,--disable-dynamicbase \
            -Wl,--large-address-aware \
            -Wl,--wrap=malloc,--wrap=free,--wrap=calloc,--wrap=realloc
 LDLIBS  := -lwinmm
+GUI     := $(BUILD)/balun-gui.exe
+GUI_CC  ?= $(CC)
+GUI_FLAGS = -std=gnu11 -O2 $(WARN) -static $(shell $(PKG_CONFIG) --cflags sdl2) \
+             $(EXTRA_CFLAGS)
+GUI_LIBS  = $(shell $(PKG_CONFIG) --static --libs sdl2 | sed 's/-lSDL2main//; s/-mwindows//')
 # Balun's globals in sections of their own (src/host/windows/win.h)
 POSTCC   = $(OBJCOPY) --rename-section .data=.bndata --rename-section .bss=.bnbss $@
 else
@@ -55,12 +63,17 @@ CFLAGS_HOST := -m32 -std=gnu11 -O2 -g $(WARN) -fno-pie -fno-stack-protector -D_G
 LDFLAGS := -m32 -static -no-pie
 LDLIBS  :=
 POSTCC   = true
+# the window helper is an ordinary program of the host's kind: not -m32
+GUI     := $(BUILD)/balun-gui
+GUI_CC  ?= cc
+GUI_FLAGS = -std=gnu11 -O2 $(WARN) $(shell $(PKG_CONFIG) --cflags sdl2) $(EXTRA_CFLAGS)
+GUI_LIBS  = $(shell $(PKG_CONFIG) --libs sdl2)
 endif
 
 CORE_SRCS := $(wildcard src/core/*.c)
 HOST_SRCS := $(wildcard src/host/$(HOST)/*.c)
 OBJS := $(CORE_SRCS:src/%.c=$(OBJDIR)/%.o) $(HOST_SRCS:src/%.c=$(OBJDIR)/%.o)
-HDRS := src/host.h src/core/balun.h src/core/abi.h $(wildcard src/host/$(HOST)/*.h)
+HDRS := src/host.h src/core/balun.h src/core/abi.h src/core/gui.h $(wildcard src/host/$(HOST)/*.h)
 
 all: $(BALUN)
 
@@ -80,6 +93,13 @@ $(OBJDIR)/host/%.o: src/host/%.c $(HDRS)
 	@$(CC) $(CFLAGS_HOST) -c -o $@ $<
 	@$(POSTCC)
 
+gui: $(GUI)
+
+$(GUI): src/gui/balun-gui.c src/core/gui.h
+	@mkdir -p $(dir $@)
+	@echo "CC $<"
+	@$(GUI_CC) $(GUI_FLAGS) -o $@ $< $(GUI_LIBS)
+
 guests:
 	tools/build-guests.sh "$(BOOLEOS)" "$(BUILD)/guests"
 
@@ -92,4 +112,4 @@ check-abi:
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all guests test check-abi clean
+.PHONY: all gui guests test check-abi clean

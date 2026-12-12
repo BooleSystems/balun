@@ -274,16 +274,20 @@ uint32_t con_read_raw(void) {
 static input_event_t g_pending;     /* the KEY_UP that follows a KEY_DOWN */
 static int g_have_pending;
 
-int con_input_event(input_event_t *ev, unsigned block) {
+int con_input_event(input_event_t *ev, int timeout_ms, int eof_ends) {
     if (g_have_pending) {
         *ev = g_pending;
         g_have_pending = 0;
         return 1;
     }
     keyin_t k;
-    int r = next_key(&k, block ? -1 : 0);
+    int r = next_key(&k, timeout_ms);
     if (r == 0) return 0;
-    if (r < 0) { end_of_input(); return 0; }
+    if (r < 0) {
+        if (!eof_ends) return -1;
+        end_of_input();
+        return 0;
+    }
     memset(ev, 0, sizeof(*ev));
     ev->type = INPUT_EV_KEY_DOWN;
     ev->code = (uint16_t)k.key;

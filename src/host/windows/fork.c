@@ -152,6 +152,12 @@ void win_shared_add(HANDLE h, void *addr, size_t size) {
         g_shm[g_nshm++] = (shm_t){ h, addr, size };
 }
 
+HANDLE win_shared_handle(const void *addr) {
+    for (int i = 0; i < g_nshm; i++)
+        if (g_shm[i].addr == addr) return g_shm[i].h;
+    return NULL;
+}
+
 typedef LONG (NTAPI *map_view_t)(HANDLE section, HANDLE process, PVOID *base, ULONG_PTR zero_bits,
                                  SIZE_T commit, PLARGE_INTEGER offset, PSIZE_T view_size,
                                  DWORD inherit, ULONG alloc_type, ULONG protect);

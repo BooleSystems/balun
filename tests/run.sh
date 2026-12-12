@@ -24,13 +24,19 @@ pass=0
 fail=0
 failed=()
 
+# Every case runs Balun as a BooleOS machine in text mode, with no window,
+# unless it sets GUI_ARGS: a display on the computer running the tests
+# changes nothing.
+GUI_ARGS="--gui off"
+
 # run NAME EXPECTED_RC STDIN -- balun args...   (output in $WORK/NAME.out)
 run() {
     local name=$1 want=$2 input=$3
     shift 4
     local out="$WORK/$name.out" start end rc
     start=$(date +%s%N)
-    printf '%b' "$input" | timeout 60 "$BALUN" "$@" >"$out" 2>&1
+    # shellcheck disable=SC2086
+    printf '%b' "$input" | timeout 60 "$BALUN" $GUI_ARGS "$@" >"$out" 2>&1
     rc=$?
     end=$(date +%s%N)
     LAST_OUT=$out
@@ -150,6 +156,65 @@ if run selftest 0 "" -- --disk "$D" --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
          [ "$(grep -c '^\[FAULT\] stopped selftest (pid' "$LAST_OUT")" != 3 ]; then
         bad selftest "expected 3 [FAULT] stopped lines (check 44)"
     else ok selftest; grep 'Selftest:' "$LAST_OUT" | sed 's/^/      /'; fi
+fi
+
+# ── the framebuffer ─────────────────────────────────────────────
+# Without a window Balun is a machine in text mode, and Raster says so.
+run raster_text 1 "" -- --ramfs "$G/ramfs.img" "$G/raster.elf" &&
+    has raster_text "the screen is in text mode" && ok raster_text
+
+# With a window: balun-gui with SDL's dummy video driver, so no display is
+# needed. The helper takes pictures of the window and presses keys and the
+# mouse (BALUN_GUI_TEST, src/gui/balun-gui.c); tests/raster_check.py checks
+# that the pictures show Raster's tiles with the right one selected.
+# BALUN_REQUIRE_GUI=1 (CI) makes a missing balun-gui a failure.
+GUI_BIN="$(dirname "$BALUN")/balun-gui"
+[ -f "$GUI_BIN.exe" ] && GUI_BIN="$GUI_BIN.exe"
+if [ -f "$GUI_BIN" ]; then
+    export SDL_VIDEODRIVER=dummy MSYS2_ENV_CONV_EXCL=BALUN_GUI_TEST
+    GUI_ARGS="--gui on"
+    mkdir -p "$WORK/gui"
+    pushd "$WORK/gui" >/dev/null
+    # first how many tiles Raster has (the exit tile included), from its line
+    # on the serial log; Esc leaves
+    export BALUN_GUI_TEST="key:esc"
+    ntiles=0
+    if run raster_probe 0 "" -- -v --ramfs "$G/ramfs.img" "$G/raster.elf" &&
+        has raster_probe "[GUI] framebuffer 1024x768x32" "raster: done"; then
+        ntiles=$(sed -n 's/.*raster: entries \([0-9]*\),.*/\1/p' "$LAST_OUT" | head -n 1)
+        if [ "${ntiles:-0}" -ge 4 ]; then ok raster_probe
+        else bad raster_probe "Raster has ${ntiles:-no} tiles, the test needs 4"; ntiles=0; fi
+    fi
+    if [ "$ntiles" -ge 4 ]; then
+        # select by keyboard, then by the mouse, then click the exit tile (the last)
+        t2=$(python3 "$HERE/tests/raster_check.py" centre "$ntiles" 2)
+        tx=$(python3 "$HERE/tests/raster_check.py" centre "$ntiles" $((ntiles - 1)))
+        export BALUN_GUI_TEST="shot:a.ppm;key:right;shot:b.ppm;move:$t2;shot:c.ppm;click:$tx"
+        rm -f a.ppm b.ppm c.ppm
+        if run raster_gui 0 "" -- -v --ramfs "$G/ramfs.img" "$G/raster.elf" &&
+            has raster_gui "raster: done"; then
+            if why=$(python3 "$HERE/tests/raster_check.py" shots . "$ntiles" 2>&1); then ok raster_gui
+            else bad raster_gui "$why"; fi
+        fi
+    fi
+    unset BALUN_GUI_TEST
+    popd >/dev/null
+
+    # the selftest with a framebuffer, so its fb_* checks run against a window
+    D=$(new_disk)
+    if run selftest_gui 0 "" -- --disk "$D" --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
+        has selftest_gui "Selftest:"; then
+        if grep -q '^\[FAIL\]' "$LAST_OUT" || ! grep -qE 'Selftest: ([0-9]+)/\1 passed' "$LAST_OUT"; then
+            bad selftest_gui "$(grep -E '^\[FAIL\]|Selftest:' "$LAST_OUT" | tr '\n' ' ')"
+        else ok selftest_gui; fi
+    fi
+    GUI_ARGS="--gui off"
+    unset SDL_VIDEODRIVER
+elif [ "${BALUN_REQUIRE_GUI:-0}" = 1 ]; then
+    LAST_OUT=/dev/null LAST_MS=0
+    bad raster_gui "no $GUI_BIN (make gui)"
+else
+    echo "SKIP  raster_gui, selftest_gui (no balun-gui; make gui)"
 fi
 
 # ── copy-on-write and PCI ───────────────────────────────────────

@@ -118,6 +118,7 @@ void guest_start(const uint8_t *data, uint32_t size, const elf_info_t *info) {
    fault there ends the session with the fault's exit code. */
 void core_guest_fault(const char *what, uint32_t eip, uint32_t addr, int code) {
     proc_ent_t *me = ptab_self();
+    gui_release_mine();                    /* the kernel takes the screen back before it prints */
     if (!me || me->pid == 1) {
         balun_err("%s (pid %u) crashed: %s, eip=0x%08x, address=0x%08x\n",
                   g_self.name, me ? me->pid : 0, what, eip, addr);
@@ -142,6 +143,7 @@ void core_guest_fault(const char *what, uint32_t eip, uint32_t addr, int code) {
 }
 
 void guest_exit(int code) {
+    gui_release_mine();                    /* process_exit() gives the screen back */
     fs_close_all();
     proc_ent_t *me = ptab_self();
     if (me) ptab_release(me);

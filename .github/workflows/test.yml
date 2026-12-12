@@ -10,6 +10,10 @@
 #   nightly: against BooleOS's `nightly` branch, as an early warning of a
 #            BooleOS change Balun will have to follow. It may fail while
 #            BooleOS works on its next ABI; it never blocks a release.
+#
+# Both jobs also build balun-gui (SDL2) and run the window tests with SDL's
+# dummy video driver: Raster under Balun, checked from pictures of the
+# window (tests/run.sh, BALUN_REQUIRE_GUI=1).
 name: test
 
 on:
@@ -41,10 +45,10 @@ jobs:
       - name: Install the 32-bit toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-multilib python3
+          sudo apt-get install -y gcc-multilib python3 libsdl2-dev pkg-config
 
       - name: Build Balun
-        run: make clean && make
+        run: make clean && make && make gui
 
       - name: Compare the ABI with BooleOS
         run: tools/check-abi.sh booleos
@@ -60,6 +64,8 @@ jobs:
           retention-days: 3
 
       - name: Run the tests
+        env:
+          BALUN_REQUIRE_GUI: "1"
         run: make test
 
   windows:
@@ -87,10 +93,10 @@ jobs:
         with:
           msystem: MINGW32
           update: false
-          install: make python mingw-w64-i686-gcc
+          install: make python mingw-w64-i686-gcc mingw-w64-i686-SDL2 mingw-w64-i686-pkgconf
 
       - name: Build Balun
-        run: make clean && make HOST=windows
+        run: make clean && make HOST=windows && make gui HOST=windows
 
       - name: Get the BooleOS programs
         uses: actions/download-artifact@v4
@@ -99,4 +105,6 @@ jobs:
           path: build/guests
 
       - name: Run the tests
+        env:
+          BALUN_REQUIRE_GUI: "1"
         run: make test HOST=windows

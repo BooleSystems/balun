@@ -51,6 +51,7 @@ enum { MODE_SUPERVISOR = 0, MODE_SESSION, MODE_FORK };
 /* fork.c */
 HANDLE win_spawn(int mode, DWORD *pid);       /* a resumed copy, or NULL */
 void   win_shared_add(HANDLE h, void *addr, size_t size);
+HANDLE win_shared_handle(const void *addr);    /* the mapping behind a host_shared_alloc block */
 extern void (*g_win_first)(void *arg);        /* what MODE_SESSION runs */
 extern void *g_win_first_arg;
 extern HANDLE g_win_job;                       /* supervisor only: every guest is in it */

@@ -9,7 +9,7 @@
 #include "abi.h"
 #include "../host.h"
 
-#define BALUN_VERSION "0.2.0"
+#define BALUN_VERSION "0.3.0"
 
 /* Exit codes of the balun command itself (not of the guest). */
 #define BALUN_EXIT_UNSUPPORTED 125  /* the guest made a call Balun does not implement */
@@ -26,7 +26,9 @@ typedef struct {
     uint64_t deny;           /* --deny: calls treated as unsupported (bit = number) */
     int  ansi;               /* console escapes: 1 on, 0 off */
     int  echo;               /* echo typed input: 1 on, 0 off (default: on if stdin is a terminal) */
+    int  gui;                /* GUI_AUTO, GUI_ON or GUI_OFF (--gui) */
 } balun_opts_t;
+enum { GUI_AUTO = 0, GUI_ON, GUI_OFF };
 extern balun_opts_t g_opts;
 
 /* ── ELF (elf.c) ──────────────────────────────────────────────── */
@@ -188,8 +190,26 @@ void con_clear(void);
    after '\n'. Returns bytes, 0 when the host input has ended. */
 int  con_read_line(char *buf, uint32_t len, int raw);
 uint32_t con_read_raw(void);                 /* scancode|ctrl<<8|shift<<9 */
-int  con_input_event(input_event_t *ev, unsigned flags);
+/* One Deflection event from the terminal: 1 with *ev filled, 0 if none came
+   within timeout_ms (-1 waits). At the end of the input: eof_ends says
+   whether that ends the session the BooleOS way (see console.c); if not,
+   returns -1. */
+int  con_input_event(input_event_t *ev, int timeout_ms, int eof_ends);
 void con_flush_input(void);
+
+/* ── the window (gui.c, the layout in gui.h) ──────────────────── */
+/* In the supervisor: start the window helper (--gui). -1 only when --gui on
+   was asked for and no window can come. */
+int  gui_start(int mode);
+void gui_stop(void);                         /* the session is over */
+int  gui_active(void);                       /* a framebuffer exists */
+uint32_t gui_owner(void);                    /* pid with the screen, 0 = the console */
+void gui_release_mine(void);                 /* this process ends */
+uint32_t gui_fb_info(uint32_t uinfo);
+uint32_t gui_fb_take(uint32_t on);
+uint32_t gui_fb_blit(uint32_t urect, uint32_t upixels);
+int  gui_pop_event(input_event_t *ev);       /* 1 = an event from the window */
+void gui_flush_events(void);
 
 /* serial log: stderr, only with -v */
 void serial_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

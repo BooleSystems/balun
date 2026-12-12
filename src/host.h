@@ -5,9 +5,10 @@
  * the system call numbers and their semantics, the FAT16 8.3 names, the
  * ramfs, the console text and the keyboard. It calls nothing of the host
  * directly. src/host/<os>/ is the host: memory at fixed addresses, catching
- * the guest's int 0x80, processes, files, the terminal and time. Only
- * src/host/linux/ exists today. A port to another host (Windows) writes a
- * new src/host/<os>/ against this header and leaves src/core/ alone.
+ * the guest's int 0x80, processes, files, the terminal, time and starting
+ * the window helper. There are two: src/host/linux/ and src/host/windows/.
+ * A port to another host writes a new src/host/<os>/ against this header
+ * and leaves src/core/ alone.
  *
  * The host may include core/balun.h (the process table, the options and the
  * core entry points it calls back), but core/ never includes a host file.
@@ -148,5 +149,15 @@ void  host_err(const char *buf, size_t len);       /* stderr */
    processes share the input. Key sequences arrive as VT escapes. */
 int   host_in_byte(int timeout_ms);
 void  host_in_flush(void);                         /* drops typed-ahead input */
+
+/* ── the window ───────────────────────────────────────────────── */
+/* Memory of size bytes that every guest sees (like host_shared_alloc) and
+   that the window helper also maps, and the helper started on it: the
+   program balun-gui next to balun, or the one $BALUN_GUI names (core/gui.h,
+   src/gui/). The helper must not be one of the session's processes: it is
+   not waited for and outlives no one. Called in the supervisor before
+   host_run_session(). NULL, with *why set, when there is no helper, no
+   display (unless force) or it cannot start. */
+void *host_gui_open(size_t size, int force, const char **why);
 
 #endif

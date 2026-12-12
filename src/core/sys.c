@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* balun/src/core/sys.c - the BooleOS system calls, answered on the host.
  *
- * Each call follows what kernel/syscall.c does in BooleOS 0.29: the same
+ * Each call follows what kernel/syscall.c does in BooleOS 0.30: the same
  * argument checks, the same return values (a failed call returns minus a
  * NOS_E* code, abi.h), the same text on the console.
- * Where Linux has no counterpart (PCI, USB, network, framebuffer) the call
+ * Where the host has no counterpart (PCI, USB, network) the call
  * answers like a BooleOS machine without that hardware does (PCI answers
  * like QEMU's machine, see below). A call Balun cannot answer is
  * "unsupported": Balun says which call it was and stops, unless --lenient
- * is given. Today every BooleOS 0.29 call is answered; --deny marks a call
+ * is given. The framebuffer is a window (gui.c), or text mode without one.
+ * Today every BooleOS 0.30 call is answered; --deny marks a call
  * unsupported on purpose, to see whether a program needs it.
  */
 #include <stdio.h>
@@ -94,6 +95,12 @@ static uint32_t sys_write(uint32_t fd, uint32_t buf, uint32_t len) {
         if (!f) return E(EBADF);
         int r = fs_write(f, (const void *)(uintptr_t)buf, len);
         return (uint32_t)r;
+    }
+    if (gui_owner()) {
+        /* the console is behind a program's picture: on BooleOS its text
+           goes to the serial log only (docs/graphics.md) */
+        serial_log("%.*s", (int)len, (const char *)(uintptr_t)buf);
+        return len;
     }
     con_write((const char *)(uintptr_t)buf, len);
     return len;
@@ -452,10 +459,23 @@ static uint32_t sys_pipe(uint32_t ufds) {
 static uint32_t sys_input_event(uint32_t uev, uint32_t flags) {
     if (pages_prepare_write(uev, sizeof(input_event_t)) < 0) return E(EFAULT);
     if (flags & ~(uint32_t)(INPUT_EV_BLOCK | INPUT_EV_FLUSH)) return E(EINVAL);
-    if (flags & INPUT_EV_FLUSH) con_flush_input();
+    if (flags & INPUT_EV_FLUSH) { con_flush_input(); gui_flush_events(); }
+    int block = (flags & INPUT_EV_BLOCK) != 0, r;
     input_event_t ev;
     set_waiting(1);
-    int r = con_input_event(&ev, flags & INPUT_EV_BLOCK);
+    if (!gui_active()) {
+        r = con_input_event(&ev, block ? -1 : 0, 1);
+    } else {
+        /* two keyboards: the window (only its owner gets those keys) and
+           the terminal. The end of the terminal's input ends nothing while
+           a window is up: its keys may still come. */
+        for (;;) {
+            if (gui_pop_event(&ev)) { r = 1; break; }
+            r = con_input_event(&ev, block ? 10 : 0, gui_owner() == 0);
+            if (r > 0 || !block) break;
+            if (r < 0) host_sleep_ms(10);
+        }
+    }
     set_waiting(0);
     if (r <= 0) return 0;
     memcpy((void *)(uintptr_t)uev, &ev, sizeof(ev));
@@ -572,7 +592,7 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
     case SYS_GOTOXY:       con_gotoxy(a & 0xFF, b & 0xFF); return 0;
     case SYS_CLEAR:        con_clear(); return 0;
     case SYS_GETARG:       return sys_getarg(a, b);
-    case SYS_KBD_FLUSH:    con_flush_input(); return 0;
+    case SYS_KBD_FLUSH:    con_flush_input(); gui_flush_events(); return 0;
     case SYS_SETCOLOR:
         if (a > 15 || b > 15) return E(EINVAL);   /* 16 colours */
         con_color(a, b);
@@ -597,9 +617,9 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
     case SYS_PING:         return (uint32_t)-1;         /* icmp_ping(): -1, no network card */
     case SYS_USB_LIST:     con_puts("no USB controller\n"); return E(ENODEV);
     case SYS_INPUT_EVENT:  return sys_input_event(a, b);
-    case SYS_FB_INFO:      return E(ENODEV);           /* text console only */
-    case SYS_FB_TAKE:      return a > 1 ? E(EINVAL) : E(ENODEV);
-    case SYS_FB_BLIT:      return E(EPERM);            /* never the screen's owner */
+    case SYS_FB_INFO:      return gui_fb_info(a);      /* -ENODEV in text mode */
+    case SYS_FB_TAKE:      return gui_fb_take(a);
+    case SYS_FB_BLIT:      return gui_fb_blit(a, b);
     case SYS_PAGEREF:      return pages_refcount(a);
     case SYS_CLOCK:        return sys_clock(a, b);
     case SYS_ICMP_ECHO:    return sys_icmp_echo(a);

@@ -145,10 +145,18 @@ typedef struct {
 
 #define INPUT_EV_KEY_DOWN    1
 #define INPUT_EV_KEY_UP      2
+#define INPUT_EV_MOVE        3
+#define INPUT_EV_BUTTON_DOWN 4
+#define INPUT_EV_BUTTON_UP   5
 #define INPUT_EV_BLOCK       1u
 #define INPUT_EV_FLUSH       2u
 #define INPUT_MOD_SHIFT      0x01u
 #define INPUT_MOD_CTRL       0x02u
+#define INPUT_MOD_ALT        0x04u
+#define INPUT_MOD_META       0x08u
+#define BTN_LEFT             1
+#define BTN_RIGHT            2
+#define BTN_MIDDLE           3
 
 enum {
     KEY_NONE = 0,
@@ -158,7 +166,28 @@ enum {
     KEY_MINUS = 42, KEY_EQUAL, KEY_LEFTBRACKET, KEY_RIGHTBRACKET, KEY_BACKSLASH,
     KEY_SEMICOLON, KEY_APOSTROPHE, KEY_GRAVE, KEY_COMMA, KEY_DOT, KEY_SLASH,
     KEY_INSERT = 66, KEY_HOME, KEY_PAGEUP, KEY_DELETE, KEY_END, KEY_PAGEDOWN,
-    KEY_RIGHT = 72, KEY_LEFT, KEY_DOWN, KEY_UP
+    KEY_RIGHT = 72, KEY_LEFT, KEY_DOWN, KEY_UP,
+    KEY_LEFTSHIFT = 76, KEY_RIGHTSHIFT, KEY_LEFTCTRL, KEY_RIGHTCTRL,
+    KEY_LEFTALT, KEY_RIGHTALT, KEY_LEFTMETA, KEY_RIGHTMETA,
+    KEY_KPASTERISK = 84,
+    KEY_COUNT = 85
 };
+
+/* The framebuffer (kernel/fb_info.h). */
+typedef struct {
+    uint32_t width, height;
+    uint32_t bpp;
+    uint32_t owner_pid;      /* pid that has the screen, 0 = the console */
+} fb_info_t;
+
+typedef struct {
+    int32_t  x, y;
+    uint32_t w, h;
+    uint32_t pitch;          /* in pixels, 0 = every row is the first row */
+    uint32_t reserved;       /* must be 0 */
+} fb_rect_t;
+
+#define FB_BLIT_MAX_W 4096
+#define FB_BLIT_MAX_H 4096
 
 #endif

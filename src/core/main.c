@@ -35,6 +35,10 @@ static void usage(FILE *f) {
         "                    is a terminal)\n"
         "  --echo, --no-echo echo what the program reads from the keyboard (default:\n"
         "                    on if stdin is a terminal; --echo makes a transcript)\n"
+        "  --gui MODE        auto, on or off: a window for programs that draw (Raster),\n"
+        "                    shown by balun-gui. auto (the default) opens it when\n"
+        "                    balun-gui is there and a display is; off is a text-mode\n"
+        "                    machine (fb_info fails); on fails if no window can come\n"
         "  -v, --verbose     the BooleOS serial log on stderr\n"
         "  --info            show the BooleOS ABI a program was built for, and stop\n"
         "  --version         Balun's version and the BooleOS ABI it implements\n");
@@ -137,6 +141,13 @@ int main(int argc, char **argv) {
         else if (strcmp(a, "--no-ansi") == 0) g_opts.ansi = 0;
         else if (strcmp(a, "--echo") == 0) g_opts.echo = 1;
         else if (strcmp(a, "--no-echo") == 0) g_opts.echo = 0;
+        else if (strcmp(a, "--gui") == 0 || strncmp(a, "--gui=", 6) == 0) {
+            const char *m = a[5] == '=' ? a + 6 : (i + 1 < argc ? argv[++i] : "");
+            if (strcmp(m, "auto") == 0) g_opts.gui = GUI_AUTO;
+            else if (strcmp(m, "on") == 0) g_opts.gui = GUI_ON;
+            else if (strcmp(m, "off") == 0) g_opts.gui = GUI_OFF;
+            else { balun_err("--gui: auto, on or off, not '%s'\n", m); return 2; }
+        }
         else if (strcmp(a, "-v") == 0 || strcmp(a, "--verbose") == 0) g_opts.verbose = 1;
         else if (strcmp(a, "--info") == 0) info = 1;
         else if (strcmp(a, "--version") == 0) {
@@ -194,6 +205,10 @@ int main(int argc, char **argv) {
         return BALUN_EXIT_LOAD;
     }
 
+    /* the window helper, before the session: it must not be one of the
+       session's processes (host.h, host_gui_open) */
+    if (gui_start(g_opts.gui) < 0) return BALUN_EXIT_LOAD;
+
     fflush(stdout);
     con_init();
 
@@ -203,6 +218,7 @@ int main(int argc, char **argv) {
     f = (first_t){ ptab_reserve(name), name, data, size, elf };
     int code = host_run_session(first_guest, &f, &f.ent->host_pid, timeout);
     free(data);
+    gui_stop();
     con_restore();
     return code;
 }
