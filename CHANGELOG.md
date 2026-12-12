@@ -4,6 +4,17 @@
 
 ### Added
 
+- ABI 0.32, BooleOS 0.32's installer calls: `disk_info` (46), `disk_io`
+  (47), `disk_format` (48) and `boot_image` (49), with the kernel's checks
+  in the kernel's order. The disk is shown as the 32 MB FAT16 ATA disk
+  BooleOS is tested with, its volume always mounted: raw reads and writes
+  and a format are refused with `EBUSY`, so `install` stops with its "in
+  use" message and nothing ever writes raw sectors. Without `--disk` there
+  is no disk (`ENODEV`). `boot_image` gives the `--ramfs` image, or packs a
+  `--ramfs` directory into one the way `tools/make_ramfs.py` does. Tested
+  against BooleOS 0.32.0 (stable): selftest 48/48, new cases
+  `install_mounted` and `boot_image_dir`.
+
 - Packages: an RPM spec for Fedora (built by COPR, `.copr/Makefile`) and
   openSUSE, `debian/` for Debian and Ubuntu, AUR PKGBUILDs (`balun` from
   source, `balun-bin` from the release binaries), a Scoop bucket in this
@@ -27,6 +38,9 @@
 
 ### Changed
 
+- The Scoop manifest moves to a new version only with the release
+  (`tools/packaging.py hashes`), since Scoop installs straight from
+  `stable`; `tools/packaging.py version` leaves it on the last release.
 - `CONTRIBUTING.md`: on each BooleOS stable release Balun's CI runs against
   it, and a new Balun version comes out only when that release brings
   something Balun has to support (new ABI, new or changed system calls). A

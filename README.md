@@ -11,17 +11,20 @@ planned for after BooleOS 1.0.
 
 ## Status
 
-Balun 0.3.0 implements every system call of the BooleOS 0.31 ABI and is
-tested against BooleOS 0.31.0, on Linux and on Windows. Text-mode programs work: `hello`, `init`, `cat`, `forktest` and
-the shell (`ls`, `cd`, `mkdir`, `cat`, `run`, `ps`, `lspci`, pipes,
-background programs). So does Raster, the BooleOS desktop, in a window with
-the keyboard and the mouse. The BooleOS selftest passes all 47 of the
-checks it runs, and so do the binary compatibility programs BooleOS keeps
-in `tools/compat` (programs built for 0.27 to 0.31). A crash in a program
-other than the first ends only that program, as on BooleOS 0.30. Programs
-start with `argc`, `argv` and an empty `envp`, clean registers and a fresh
-floating point state, and `seek` moves a file's position, as on BooleOS
-0.31.
+Balun 0.4.0 implements every system call of the BooleOS 0.32 ABI and is
+tested against BooleOS 0.32.0, on Linux and on Windows. Text-mode programs
+work: `hello`, `init`, `cat`, `forktest` and the shell (`ls`, `cd`, `mkdir`,
+`cat`, `run`, `ps`, `lspci`, pipes, background programs). So does Raster,
+the BooleOS desktop, in a window with the keyboard and the mouse. The
+BooleOS selftest passes all 48 of the checks it runs, and so do the binary
+compatibility programs BooleOS keeps in `tools/compat` (programs built for
+0.27 to 0.32). A crash in a program other than the first ends only that
+program, as on BooleOS 0.30. Programs start with `argc`, `argv` and an empty
+`envp`, clean registers and a fresh floating point state, and `seek` moves
+a file's position, as on BooleOS 0.31. The installer's disk calls (0.32)
+see Balun's disk as a 32 MB FAT16 ATA disk whose volume is always mounted,
+so raw sector access and formatting are refused as BooleOS refuses them on
+a mounted disk, and `install` says so; Balun never writes raw sectors.
 
 | Balun | BooleOS ABI | Tested against          |
 |-------|-------------|-------------------------|
@@ -29,6 +32,7 @@ floating point state, and `seek` moves a file's position, as on BooleOS
 | 0.1.1 | 0.28        | BooleOS 0.28.0 (stable) |
 | 0.2.0 | 0.29        | BooleOS 0.29.0 (stable) |
 | 0.3.0 | 0.31        | BooleOS 0.31.0 (stable), Linux and Windows |
+| 0.4.0 | 0.32        | BooleOS 0.32.0 (stable), Linux and Windows |
 
 Each Balun release targets the latest BooleOS release (BooleOS's `stable`
 branch). On every new BooleOS stable version Balun's CI runs against it, and

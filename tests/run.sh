@@ -158,6 +158,30 @@ if run selftest 0 "" -- --disk "$D" --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
     else ok selftest; grep 'Selftest:' "$LAST_OUT" | sed 's/^/      /'; fi
 fi
 
+# ── the installer's disk calls (BooleOS 0.32) ───────────────────
+# Balun's disk is always a mounted volume, so install refuses it the way it
+# refuses a mounted disk on BooleOS, and the selftest's disk check (above)
+# passes. SYS_BOOT_IMAGE also works with a --ramfs directory: Balun packs it
+# into an image like tools/make_ramfs.py, which the same check reads.
+if [ -f "$G/install.elf" ]; then
+    D=$(new_disk)
+    run install_mounted 1 "" -- --disk "$D" --ramfs "$G/ramfs.img" "$G/install.elf" &&
+        has install_mounted "a FAT volume that is in use" && ok install_mounted
+    R=$(mktemp -d "$WORK/ramdir.XXXX")
+    python3 - "$G/ramfs.img" "$R" <<'EOF'
+import struct, sys, os
+d = open(sys.argv[1], "rb").read()
+n = struct.unpack_from("<I", d)[0]
+for i in range(n):
+    name, off, size = struct.unpack_from("<32sII", d, 4 + i * 40)
+    with open(os.path.join(sys.argv[2], name.rstrip(b"\0").decode()), "wb") as f:
+        f.write(d[off:off + size])
+EOF
+    D=$(new_disk)
+    run boot_image_dir 0 "" -- --disk "$D" --ramfs "$R" "$G/selftest.elf" &&
+        has boot_image_dir "[PASS] disk calls:" && ok boot_image_dir
+fi
+
 # ── the framebuffer ─────────────────────────────────────────────
 # Without a window Balun is a machine in text mode, and Raster says so.
 run raster_text 1 "" -- --ramfs "$G/ramfs.img" "$G/raster.elf" &&

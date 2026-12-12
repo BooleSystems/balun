@@ -1,6 +1,6 @@
 pkgbase = balun
 	pkgdesc = Run BooleOS programs on Linux
-	pkgver = 0.3.0
+	pkgver = 0.4.0
 	pkgrel = 1
 	url = https://github.com/BooleSystems/balun
 	arch = x86_64
@@ -14,7 +14,7 @@ pkgbase = balun
 	conflicts = balun-bin
 	options = !lto
 	options = !debug
-	source = balun-0.3.0.tar.gz::https://github.com/BooleSystems/balun/archive/v0.3.0.tar.gz
+	source = balun-0.4.0.tar.gz::https://github.com/BooleSystems/balun/archive/v0.4.0.tar.gz
 	sha256sums = 9115a0bec0d61a3489571b5a32f321ea07add38c94a436404d89dc5466bb7eb9
 
 pkgname = balun

@@ -6,7 +6,7 @@
 # balun-bin, which installs the binaries of the GitHub release.
 
 pkgname=balun
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="Run BooleOS programs on Linux"
 arch=('x86_64')

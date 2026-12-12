@@ -1,3 +1,9 @@
+balun (0.4.0-1) unstable; urgency=medium
+
+  * Balun 0.4.0, see CHANGELOG.md.
+
+ -- BooleSystems <theshannondev@gmail.com>  Sat, 12 Dec 2026 23:36:18 +0000
+
 balun (0.3.0-1) unstable; urgency=medium
 
   * Balun 0.3.0: Windows host, a window for programs that draw, BooleOS 0.31.

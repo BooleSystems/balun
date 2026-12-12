@@ -9,7 +9,7 @@
 #include "abi.h"
 #include "../host.h"
 
-#define BALUN_VERSION "0.3.0"
+#define BALUN_VERSION "0.4.0"
 
 /* Exit codes of the balun command itself (not of the guest). */
 #define BALUN_EXIT_UNSUPPORTED 125  /* the guest made a call Balun does not implement */
@@ -180,6 +180,8 @@ int  fs_chdir(const char *path);
 int  fs_pipe(int fds[2]);
 void fs_register_open(void);                 /* refreshes this process's open-file list */
 const char *fs_ramfs_name(int i, uint32_t *size);   /* i-th ramfs entry, NULL past the end */
+int  fs_boot_image(uint32_t off, void *dst, uint32_t len);  /* bytes copied, or -NOS_E* */
+int  fs_has_disk(void);                      /* 1 when --disk was given */
 
 /* ── console (console.c) ──────────────────────────────────────── */
 void con_init(void);

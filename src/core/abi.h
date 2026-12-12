@@ -3,8 +3,8 @@
  *
  * Copied by hand from the BooleOS tree (kernel/syscall.h, kernel/abi_note.h,
  * kernel/input_event.h, kernel/nos_errno.h, kernel/clock_ping.h,
- * kernel/exec.c, kernel/elf.h, kernel/syscall.c) at BooleOS 0.31.0
- * (ABI 0.31: SYS_SEEK and the start stack).
+ * kernel/exec.c, kernel/elf.h, kernel/syscall.c, kernel/disk_api.h) at
+ * BooleOS 0.32.0 (ABI 0.32: the installer's disk calls).
  * tools/check-abi.sh compares the syscall numbers, the error codes and the
  * ABI version with a BooleOS checkout, and CI runs it, so a renumbered or
  * new call shows up as a failed check instead of a silent difference.
@@ -16,7 +16,7 @@
 
 /* The BooleOS syscall ABI this Balun implements (kernel/abi_note.h). */
 #define BALUN_ABI_MAJOR 0
-#define BALUN_ABI_MINOR 31
+#define BALUN_ABI_MINOR 32
 
 /* System call numbers (kernel/syscall.h). MinGW's stdio.h has a SYS_OPEN
    of its own; BooleOS's wins here. */
@@ -66,7 +66,11 @@
 #define SYS_CLOCK         43
 #define SYS_ICMP_ECHO     44
 #define SYS_SEEK          45
-#define SYS_COUNT         46   /* one past the highest number */
+#define SYS_DISK_INFO     46
+#define SYS_DISK_IO       47
+#define SYS_DISK_FORMAT   48
+#define SYS_BOOT_IMAGE    49
+#define SYS_COUNT         50   /* one past the highest number */
 
 /* Error codes (kernel/nos_errno.h, ABI 0.31). A call that fails returns
    minus one of these; the numbers are Linux's for the same meaning. */
@@ -114,6 +118,44 @@ typedef struct {
     uint64_t rtt_ns;      /* out */
 } nos_echo_t;
 _Static_assert(sizeof(nos_echo_t) == 24, "nos_echo_t is 24 bytes in the ABI");
+
+/* The installer's disk calls (kernel/disk_api.h, ABI 0.32). */
+#define NOS_DISK_PRESENT  0x1u
+#define NOS_DISK_MOUNTED  0x2u
+#define NOS_DISK_READ     0u
+#define NOS_DISK_WRITE    1u
+#define NOS_DISK_IO_MAX   64u
+
+typedef struct {
+    uint32_t size;
+    uint32_t flags;          /* NOS_DISK_* */
+    uint64_t sectors;
+    uint64_t volume_start;
+    uint32_t fat_type;       /* 16 or 32 while mounted, else 0 */
+    char     backend[8];     /* "ATA", "AHCI" or "none" */
+    uint32_t reserved;
+} nos_disk_info_t;
+_Static_assert(sizeof(nos_disk_info_t) == 40, "nos_disk_info_t is 40 bytes in the ABI");
+
+typedef struct {
+    uint32_t size;
+    uint32_t op;             /* NOS_DISK_READ or NOS_DISK_WRITE */
+    uint64_t lba;
+    uint64_t buf;
+    uint32_t count;          /* 1..NOS_DISK_IO_MAX */
+    uint32_t reserved;
+} nos_disk_io_t;
+_Static_assert(sizeof(nos_disk_io_t) == 32, "nos_disk_io_t is 32 bytes in the ABI");
+
+typedef struct {
+    uint32_t size;
+    uint32_t flags;          /* must be 0 */
+    uint64_t start;
+    uint64_t sectors;
+    char     label[12];
+    uint32_t reserved;
+} nos_disk_format_t;
+_Static_assert(sizeof(nos_disk_format_t) == 40, "nos_disk_format_t is 40 bytes in the ABI");
 
 /* Address space (kernel/elf.h, kernel/exec.c). Programs are linked at
    0x01000000 (user/link.ld); every PT_LOAD segment must lie in

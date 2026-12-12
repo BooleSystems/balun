@@ -29,6 +29,8 @@ static char g_disk[PATH_MAX];              /* absolute path of --disk, "" = no d
 typedef struct { char name[32]; uint8_t *data; uint32_t size; } rentry_t;
 static rentry_t g_ram[RAMFS_MAX];
 static int g_nram;
+static uint8_t *g_img;          /* the ramfs as an image (SYS_BOOT_IMAGE), NULL until needed */
+static uint32_t g_img_size;
 
 static int cmp_rentry(const void *a, const void *b) {
     return strcmp(((const rentry_t *)a)->name, ((const rentry_t *)b)->name);
@@ -70,6 +72,8 @@ static void ramfs_load(const char *src) {
         balun_err("--ramfs %s: not a ramfs image\n", src);
         exit(BALUN_EXIT_LOAD);
     }
+    g_img = img;
+    g_img_size = size;
     for (uint32_t i = 0; i < n && g_nram < RAMFS_MAX; i++) {
         const uint8_t *ent = img + 4 + i * 40;
         uint32_t off, sz;
@@ -95,6 +99,37 @@ const char *fs_ramfs_name(int i, uint32_t *size) {
     if (size) *size = g_ram[i].size;
     return g_ram[i].name;
 }
+
+/* SYS_BOOT_IMAGE (BooleOS 0.32): the bytes of the ramfs image the system
+   booted with. A --ramfs image is given as it is; a --ramfs directory is
+   packed the way tools/make_ramfs.py does it (a count, 40-byte entries,
+   then the files) the first time a program asks. */
+int fs_boot_image(uint32_t off, void *dst, uint32_t len) {
+    if (!g_opts.ramfs) return -NOS_ENOENT;
+    if (!g_img) {
+        uint64_t size = 4 + (uint64_t)g_nram * 40;
+        for (int i = 0; i < g_nram; i++) size += g_ram[i].size;
+        if (size > 0xFFFFFFFFu || !(g_img = calloc(1, (size_t)size))) return -NOS_ENOMEM;
+        uint32_t n = (uint32_t)g_nram, at = 4 + n * 40;
+        memcpy(g_img, &n, 4);
+        for (uint32_t i = 0; i < n; i++) {
+            uint8_t *ent = g_img + 4 + i * 40;
+            memcpy(ent, g_ram[i].name, 32);
+            memcpy(ent + 32, &at, 4);
+            memcpy(ent + 36, &g_ram[i].size, 4);
+            memcpy(g_img + at, g_ram[i].data, g_ram[i].size);
+            at += g_ram[i].size;
+        }
+        g_img_size = (uint32_t)size;
+    }
+    if (off >= g_img_size) return 0;
+    if (len > g_img_size - off) len = g_img_size - off;
+    if (len > 65536u) len = 65536u;
+    memcpy(dst, g_img + off, len);
+    return (int)len;
+}
+
+int fs_has_disk(void) { return g_disk[0] != '\0'; }
 
 void fs_init(void) {
     if (g_opts.ramfs) ramfs_load(g_opts.ramfs);

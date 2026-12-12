@@ -2,14 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Keeps Balun's packages in step with its version.
 
-  tools/packaging.py check           every package says BALUN_VERSION
+  tools/packaging.py check           every package says BALUN_VERSION (the
+                                     Scoop manifest may still say the last
+                                     release, see below)
   tools/packaging.py version X.Y.Z   set the version everywhere, before the tag
-                                     (src/core/balun.h too)
+                                     (src/core/balun.h too), except Scoop
   tools/packaging.py hashes DIR      after the release: the sha256 of the files
                                      of the GitHub release (and the source
                                      tarball, src.tar.gz) found in DIR go into
                                      the AUR PKGBUILDs, the Scoop manifest and
                                      the winget manifests
+
+Scoop reads bucket/balun.json straight from the stable branch, so it has to
+name files that exist: it moves to a new version only with `hashes`, once
+the release is out, and until then keeps the previous one.
 
 The packages (see packaging/README.md):
   packaging/rpm/balun.spec            Fedora (COPR), openSUSE (OBS)
@@ -67,15 +73,25 @@ def package_versions():
     return v
 
 
+def vtuple(v):
+    return tuple(int(x) for x in v.split("."))
+
+
 def check():
     want = balun_version()
-    bad = {f: v for f, v in package_versions().items() if v != want}
+    versions = package_versions()
+    scoop = versions.pop("bucket/balun.json")
+    bad = {f: v for f, v in versions.items() if v != want}
     for f, v in bad.items():
         print(f"{f}: {v}, but BALUN_VERSION is {want}")
+    if vtuple(scoop) > vtuple(want):
+        print(f"bucket/balun.json: {scoop}, newer than BALUN_VERSION {want}")
+        bad["bucket/balun.json"] = scoop
     if bad:
         print("run tools/packaging.py version " + want)
         return 1
-    print(f"every package says {want}")
+    print(f"every package says {want}" +
+          ("" if scoop == want else f"; Scoop stays on {scoop} until the {want} release (hashes)"))
     return 0
 
 
@@ -118,13 +134,6 @@ def set_version(new):
             si = read("packaging", "arch", p, ".SRCINFO").replace(old, new)
             si = re.sub(r"(\tpkgrel = )\d+", r"\g<1>1", si)
             write(si, "packaging", "arch", p, ".SRCINFO")
-
-    sc = json.loads(read("bucket", "balun.json"))
-    old = sc["version"]
-    sc["version"] = new
-    arch = sc["architecture"]["64bit"]
-    arch["url"] = [u.replace(f"v{old}/", f"v{new}/") for u in arch["url"]]
-    write(json.dumps(sc, indent=4) + "\n", "bucket", "balun.json")
 
     winget(new, None)
     print(f"version {new} set; after the release: tools/packaging.py hashes DIR")
@@ -208,7 +217,11 @@ def set_hashes(d):
     sums("balun", [s["src"]])
     sums("balun-bin", [s["lin"], s["gui"]])
     sc = json.loads(read("bucket", "balun.json"))
-    sc["architecture"]["64bit"]["hash"] = [s["exe"], s["guiexe"]]
+    old = sc["version"]
+    sc["version"] = v
+    arch = sc["architecture"]["64bit"]
+    arch["url"] = [u.replace(f"v{old}/", f"v{v}/") for u in arch["url"]]
+    arch["hash"] = [s["exe"], s["guiexe"]]
     write(json.dumps(sc, indent=4) + "\n", "bucket", "balun.json")
     winget(v, s["zip"])
     print(f"hashes of the {v} release written")

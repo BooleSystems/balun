@@ -44,6 +44,8 @@ static const char *const g_names[SYS_COUNT] = {
     [SYS_USB_LIST] = "usb_list", [SYS_INPUT_EVENT] = "input_event",
     [SYS_FB_INFO] = "fb_info", [SYS_FB_TAKE] = "fb_take", [SYS_FB_BLIT] = "fb_blit",
     [SYS_CLOCK] = "clock", [SYS_ICMP_ECHO] = "icmp_echo", [SYS_SEEK] = "seek",
+    [SYS_DISK_INFO] = "disk_info", [SYS_DISK_IO] = "disk_io",
+    [SYS_DISK_FORMAT] = "disk_format", [SYS_BOOT_IMAGE] = "boot_image",
 };
 
 const char *sys_name(uint32_t num) {
@@ -546,6 +548,67 @@ static uint32_t sys_icmp_echo(uint32_t ureq) {
     return E(ENODEV);
 }
 
+/* ── Disk calls of the installer (BooleOS 0.32, kernel/syscall.c) ──
+   Balun's disk is a host directory, shown to programs as the 32 MB FAT16
+   disk BooleOS is tested with (tools/make_disk.sh): an ATA disk of 65536
+   sectors whose volume is always mounted. So disk_info reports it, and raw
+   sector I/O and a format are refused with -EBUSY, as BooleOS refuses them
+   under a mounted volume; nothing ever writes raw sectors. Without --disk
+   there is no disk: -ENODEV. The checks run in the kernel's order, so a
+   bad request gets the same error as on BooleOS. */
+#define BALUN_DISK_SECTORS 65536u
+
+static uint32_t sys_disk_info(uint32_t uinfo) {
+    nos_disk_info_t info;
+    if (!guest_ptr_valid(uinfo, sizeof info)) return E(EFAULT);
+    memcpy(&info, (const void *)(uintptr_t)uinfo, sizeof info);
+    if (info.size != sizeof info || info.reserved != 0) return E(EINVAL);
+    int disk = fs_has_disk();
+    info.flags = disk ? (NOS_DISK_PRESENT | NOS_DISK_MOUNTED) : 0;
+    info.sectors = disk ? BALUN_DISK_SECTORS : 0;
+    info.volume_start = 0;
+    info.fat_type = disk ? 16 : 0;
+    memset(info.backend, 0, sizeof info.backend);
+    memcpy(info.backend, disk ? "ATA" : "none", disk ? 3 : 4);
+    if (pages_prepare_write(uinfo, sizeof info) < 0) return E(EFAULT);
+    memcpy((void *)(uintptr_t)uinfo, &info, sizeof info);
+    return 0;
+}
+
+static uint32_t sys_disk_io(uint32_t ureq) {
+    nos_disk_io_t req;
+    if (!guest_ptr_valid(ureq, sizeof req)) return E(EFAULT);
+    memcpy(&req, (const void *)(uintptr_t)ureq, sizeof req);
+    if (req.size != sizeof req || req.reserved != 0) return E(EINVAL);
+    if (req.op != NOS_DISK_READ && req.op != NOS_DISK_WRITE) return E(EINVAL);
+    if (req.count == 0 || req.count > NOS_DISK_IO_MAX) return E(EINVAL);
+    if (!fs_has_disk()) return E(ENODEV);
+    if (req.lba >= BALUN_DISK_SECTORS || req.count > BALUN_DISK_SECTORS - req.lba) return E(EINVAL);
+    if (req.buf > 0xFFFFFFFFull || !guest_ptr_valid((uint32_t)req.buf, req.count * 512u)) return E(EFAULT);
+    return E(EBUSY);
+}
+
+static uint32_t sys_disk_format(uint32_t ureq) {
+    nos_disk_format_t req;
+    if (!guest_ptr_valid(ureq, sizeof req)) return E(EFAULT);
+    memcpy(&req, (const void *)(uintptr_t)ureq, sizeof req);
+    if (req.size != sizeof req || req.flags != 0 || req.reserved != 0) return E(EINVAL);
+    if (!fs_has_disk()) return E(ENODEV);
+    if (req.sectors == 0 || req.start >= BALUN_DISK_SECTORS || req.sectors > BALUN_DISK_SECTORS - req.start)
+        return E(EINVAL);
+    return E(EBUSY);
+}
+
+static uint32_t sys_boot_image(uint32_t off, uint32_t ubuf, uint32_t len) {
+    if (len > 65536u) len = 65536u;
+    static uint8_t chunk[65536];
+    int n = fs_boot_image(off, chunk, len);
+    if (n <= 0) return (uint32_t)n;
+    if (pages_prepare_write(ubuf, (uint32_t)n) < 0) return E(EFAULT);
+    memcpy((void *)(uintptr_t)ubuf, chunk, (size_t)n);
+    return (uint32_t)n;
+}
+
 /* ── PCI ──────────────────────────────────────────────────────── */
 /* Balun has no hardware, so it shows the PCI bus of the machine BooleOS is
    tested on (`make run`: QEMU's default "pc" machine), without the network
@@ -655,6 +718,10 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
     case SYS_CLOCK:        return sys_clock(a, b);
     case SYS_ICMP_ECHO:    return sys_icmp_echo(a);
     case SYS_SEEK:         return sys_seek(a, b, c);
+    case SYS_DISK_INFO:    return sys_disk_info(a);
+    case SYS_DISK_IO:      return sys_disk_io(a);
+    case SYS_DISK_FORMAT:  return sys_disk_format(a);
+    case SYS_BOOT_IMAGE:   return sys_boot_image(a, b, c);
     default:
         /* like the kernel: -ENOSYS, and a line in the serial log only */
         serial_log("[SYSCALL] unknown number: %u (pid %u)\n", num, my_pid());

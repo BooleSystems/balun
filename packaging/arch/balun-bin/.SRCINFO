@@ -1,19 +1,19 @@
 pkgbase = balun-bin
 	pkgdesc = Run BooleOS programs on Linux (release binaries)
-	pkgver = 0.3.0
+	pkgver = 0.4.0
 	pkgrel = 1
 	url = https://github.com/BooleSystems/balun
 	arch = x86_64
 	license = GPL-3.0-or-later
 	depends = sdl2
-	provides = balun=0.3.0
+	provides = balun=0.4.0
 	conflicts = balun
-	noextract = balun-0.3.0
-	noextract = balun-gui-0.3.0
+	noextract = balun-0.4.0
+	noextract = balun-gui-0.4.0
 	options = !strip
 	options = !debug
-	source = balun-0.3.0::https://github.com/BooleSystems/balun/releases/download/v0.3.0/balun-0.3.0-linux-i686
-	source = balun-gui-0.3.0::https://github.com/BooleSystems/balun/releases/download/v0.3.0/balun-gui-0.3.0-linux-x86_64
+	source = balun-0.4.0::https://github.com/BooleSystems/balun/releases/download/v0.4.0/balun-0.4.0-linux-i686
+	source = balun-gui-0.4.0::https://github.com/BooleSystems/balun/releases/download/v0.4.0/balun-gui-0.4.0-linux-x86_64
 	sha256sums = 28a76fbec54a23fd79b205a58b03e20e6019c4ac799fd68e48ab5a7d736e0ad5
 	sha256sums = 5e3cd016285ea80840c7260fffc6a4362fb697f9af62a4601a10ab796d26f2fc
 

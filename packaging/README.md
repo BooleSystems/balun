@@ -21,11 +21,15 @@ Linux binaries and a Windows zip (`.github/workflows/release.yml`).
 
 - `tools/packaging.py version X.Y.Z` before the tag: the version in
   `src/core/balun.h` and in every package (with a changelog entry in the
-  spec and in `debian/changelog`).
+  spec and in `debian/changelog`), except Scoop.
 - `tools/packaging.py hashes DIR` after the release: the sha256 of the
-  release files go into the PKGBUILDs, `.SRCINFO`, Scoop and winget. The
-  release workflow does this by itself and commits it to `stable`.
-- `tools/packaging.py check`: every package says `BALUN_VERSION` (CI).
+  release files go into the PKGBUILDs, `.SRCINFO`, Scoop and winget, and
+  Scoop moves to the new version. The release workflow does this by itself
+  and commits it to `stable`. Scoop waits for the release because it reads
+  `bucket/balun.json` from `stable`: it must never name files that do not
+  exist yet.
+- `tools/packaging.py check`: every package says `BALUN_VERSION`, Scoop the
+  same or the version before (CI).
 
 The `packaging` workflow builds, installs and runs every package on its own
 system on each push: Fedora and openSUSE (RPM, made the way COPR makes it),

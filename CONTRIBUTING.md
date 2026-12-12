@@ -46,7 +46,9 @@ Balun follows BooleOS's releases, not its day-to-day work:
    release it was tested against) and `CHANGELOG.md`, and run
    `tools/packaging.py version X.Y.Z`: it sets `BALUN_VERSION` in
    `src/core/balun.h` and the version of every package
-   ([packaging/README.md](packaging/README.md)).
+   ([packaging/README.md](packaging/README.md)) except Scoop's, which
+   moves to the new version with the release (step 6), since Scoop installs
+   straight from `stable`.
 5. Push to `stable` and wait for the `linux (BooleOS stable)` and
    `windows (BooleOS stable)` CI jobs to pass.
 6. Tag `vX.Y.Z` on that commit and publish its GitHub release. The release

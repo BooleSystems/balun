@@ -3,7 +3,7 @@
 # BALUN_VERSION in src/core/balun.h (tools/packaging-version.sh checks it).
 
 Name:           balun
-Version:        0.3.0
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Run BooleOS programs on Linux
 License:        GPL-3.0-or-later
@@ -56,5 +56,8 @@ install -Dm755 build/balun-gui %{buildroot}%{_bindir}/balun-gui
 %{_bindir}/balun-gui
 
 %changelog
+* Sat Dec 12 2026 BooleSystems <theshannondev@gmail.com> - 0.4.0-1
+- Balun 0.4.0, see CHANGELOG.md
+
 * Sat Dec 12 2026 BooleSystems <theshannondev@gmail.com> - 0.3.0-1
 - Balun 0.3.0: Windows host, a window for programs that draw, BooleOS 0.31
