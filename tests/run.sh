@@ -163,53 +163,109 @@ fi
 run raster_text 1 "" -- --ramfs "$G/ramfs.img" "$G/raster.elf" &&
     has raster_text "the screen is in text mode" && ok raster_text
 
-# With a window: balun-gui with SDL's dummy video driver, so no display is
-# needed. The helper takes pictures of the window and presses keys and the
-# mouse (BALUN_GUI_TEST, src/gui/balun-gui.c); tests/raster_check.py checks
-# that the pictures show Raster's tiles with the right one selected.
-# BALUN_REQUIRE_GUI=1 (CI) makes a missing balun-gui a failure.
+# With a window: balun-gui shows the screen. The helper takes pictures of
+# the window and presses keys and the mouse (BALUN_GUI_TEST,
+# src/gui/balun-gui.c); tests/raster_check.py checks that the pictures show
+# Raster's tiles with the right one selected. SDL's dummy video driver needs
+# no display; when Xvfb and weston are installed the same test also runs on
+# a real X11 server and a real Wayland compositor (headless), to check that
+# Wayland comes first and X11 is the fallback. BALUN_REQUIRE_GUI=1 (CI)
+# makes a missing balun-gui a failure, BALUN_REQUIRE_DISPLAYS=1 missing
+# Xvfb or weston.
 GUI_BIN="$(dirname "$BALUN")/balun-gui"
 [ -f "$GUI_BIN.exe" ] && GUI_BIN="$GUI_BIN.exe"
-if [ -f "$GUI_BIN" ]; then
-    export SDL_VIDEODRIVER=dummy MSYS2_ENV_CONV_EXCL=BALUN_GUI_TEST
-    GUI_ARGS="--gui on"
-    mkdir -p "$WORK/gui"
-    pushd "$WORK/gui" >/dev/null
-    # first how many tiles Raster has (the exit tile included), from its line
-    # on the serial log; Esc leaves
-    export BALUN_GUI_TEST="key:esc"
-    ntiles=0
-    if run raster_probe 0 "" -- -v --ramfs "$G/ramfs.img" "$G/raster.elf" &&
-        has raster_probe "[GUI] framebuffer 1024x768x32" "raster: done"; then
-        ntiles=$(sed -n 's/.*raster: entries \([0-9]*\),.*/\1/p' "$LAST_OUT" | head -n 1)
-        if [ "${ntiles:-0}" -ge 4 ]; then ok raster_probe
-        else bad raster_probe "Raster has ${ntiles:-no} tiles, the test needs 4"; ntiles=0; fi
-    fi
-    if [ "$ntiles" -ge 4 ]; then
-        # select by keyboard, then by the mouse, then click the exit tile (the last)
-        t2=$(python3 "$HERE/tests/raster_check.py" centre "$ntiles" 2)
-        tx=$(python3 "$HERE/tests/raster_check.py" centre "$ntiles" $((ntiles - 1)))
-        export BALUN_GUI_TEST="shot:a.ppm;key:right;shot:b.ppm;move:$t2;shot:c.ppm;click:$tx"
-        rm -f a.ppm b.ppm c.ppm
-        if run raster_gui 0 "" -- -v --ramfs "$G/ramfs.img" "$G/raster.elf" &&
-            has raster_gui "raster: done"; then
-            if why=$(python3 "$HERE/tests/raster_check.py" shots . "$ntiles" 2>&1); then ok raster_gui
-            else bad raster_gui "$why"; fi
+
+# raster_pictures NAME DRIVER: Raster in a window, which must come up with
+# SDL's video driver DRIVER; selection by keyboard, then by the mouse, then
+# a click on the exit tile (the last one). The pointer goes to the first
+# tile before the first picture: on a real display it may start over the
+# window, and Raster selects the tile under it. The caller sets the display.
+raster_pictures() {
+    local name=$1 driver=$2 n t0 t2 tx why
+    mkdir -p "$WORK/$name"
+    pushd "$WORK/$name" >/dev/null || return 1
+    # first how many tiles Raster has, from its line on the serial log
+    BALUN_GUI_TEST="key:esc"
+    if run "$name" 0 "" -- -v --ramfs "$G/ramfs.img" "$G/raster.elf" &&
+        has "$name" "[GUI] framebuffer 1024x768x32 in a window ($driver)" "raster: done"; then
+        n=$(sed -n 's/.*raster: entries \([0-9]*\),.*/\1/p' "$LAST_OUT" | head -n 1)
+        if [ "${n:-0}" -lt 4 ]; then
+            bad "$name" "Raster has ${n:-no} tiles, the test needs 4"
+        else
+            t0=$(python3 "$HERE/tests/raster_check.py" centre "$n" 0)
+            t2=$(python3 "$HERE/tests/raster_check.py" centre "$n" 2)
+            tx=$(python3 "$HERE/tests/raster_check.py" centre "$n" $((n - 1)))
+            BALUN_GUI_TEST="move:$t0;shot:a.ppm;key:right;shot:b.ppm;move:$t2;shot:c.ppm;click:$tx"
+            if run "$name" 0 "" -- -v --ramfs "$G/ramfs.img" "$G/raster.elf" &&
+                has "$name" "($driver)" "raster: done"; then
+                if why=$(python3 "$HERE/tests/raster_check.py" shots . "$n" 2>&1); then ok "$name"
+                else bad "$name" "$why"; fi
+            fi
         fi
     fi
-    unset BALUN_GUI_TEST
     popd >/dev/null
+}
+
+if [ -f "$GUI_BIN" ]; then
+    export MSYS2_ENV_CONV_EXCL=BALUN_GUI_TEST
+    export BALUN_GUI_TEST
+    GUI_ARGS="--gui on"
+    # what the person running the tests has set must not decide the driver
+    saved_display=${DISPLAY-} saved_wayland=${WAYLAND_DISPLAY-} saved_driver=${SDL_VIDEODRIVER-}
+    export SDL_VIDEODRIVER=dummy
+    raster_pictures raster_gui dummy
 
     # the selftest with a framebuffer, so its fb_* checks run against a window
     D=$(new_disk)
+    BALUN_GUI_TEST=""
     if run selftest_gui 0 "" -- --disk "$D" --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
         has selftest_gui "Selftest:"; then
         if grep -q '^\[FAIL\]' "$LAST_OUT" || ! grep -qE 'Selftest: ([0-9]+)/\1 passed' "$LAST_OUT"; then
             bad selftest_gui "$(grep -E '^\[FAIL\]|Selftest:' "$LAST_OUT" | tr '\n' ' ')"
         else ok selftest_gui; fi
     fi
+
+    # Linux: a real X11 server and a real Wayland compositor
+    if [ "$(uname -s)" = Linux ]; then
+        if command -v Xvfb >/dev/null && command -v weston >/dev/null; then
+            export XDG_RUNTIME_DIR="$WORK/xdg"
+            mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+            Xvfb :77 -screen 0 1280x1024x24 -nolisten tcp >"$WORK/xvfb.log" 2>&1 &
+            xvfb_pid=$!
+            weston --backend=headless-backend.so --socket=balun-test --width=1280 --height=1024 \
+                >"$WORK/weston.log" 2>&1 &
+            weston_pid=$!
+            trap 'kill $xvfb_pid $weston_pid 2>/dev/null; rm -rf "$WORK"' EXIT
+            for _ in $(seq 100); do
+                [ -S "$XDG_RUNTIME_DIR/balun-test" ] && [ -S /tmp/.X11-unix/X77 ] && break
+                sleep 0.1
+            done
+            unset SDL_VIDEODRIVER
+            export DISPLAY=:77 WAYLAND_DISPLAY=balun-test
+            # both there: Wayland
+            raster_pictures gui_wayland wayland
+            # no Wayland session: X11
+            unset WAYLAND_DISPLAY
+            raster_pictures gui_x11 x11
+            # the person's own SDL_VIDEODRIVER wins over the order
+            export WAYLAND_DISPLAY=balun-test SDL_VIDEODRIVER=x11
+            BALUN_GUI_TEST="key:esc"
+            if run gui_choice 0 "" -- -v --ramfs "$G/ramfs.img" "$G/raster.elf" &&
+                has gui_choice "in a window (x11)" "raster: done"; then ok gui_choice; fi
+            kill $xvfb_pid $weston_pid 2>/dev/null
+            wait $xvfb_pid $weston_pid 2>/dev/null
+        elif [ "${BALUN_REQUIRE_DISPLAYS:-0}" = 1 ]; then
+            LAST_OUT=/dev/null LAST_MS=0
+            bad gui_wayland "Xvfb and weston are needed (apt-get install xvfb weston)"
+        else
+            echo "SKIP  gui_wayland, gui_x11, gui_choice (no Xvfb or weston)"
+        fi
+    fi
+    BALUN_GUI_TEST=""
     GUI_ARGS="--gui off"
-    unset SDL_VIDEODRIVER
+    if [ -n "$saved_display" ]; then export DISPLAY=$saved_display; else unset DISPLAY; fi
+    if [ -n "$saved_wayland" ]; then export WAYLAND_DISPLAY=$saved_wayland; else unset WAYLAND_DISPLAY; fi
+    if [ -n "$saved_driver" ]; then export SDL_VIDEODRIVER=$saved_driver; else unset SDL_VIDEODRIVER; fi
 elif [ "${BALUN_REQUIRE_GUI:-0}" = 1 ]; then
     LAST_OUT=/dev/null LAST_MS=0
     bad raster_gui "no $GUI_BIN (make gui)"

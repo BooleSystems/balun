@@ -140,6 +140,11 @@ balun --ramfs build/guests/ramfs.img build/guests/raster.elf
 
 With `--gui auto` (the default) Balun starts `balun-gui` when it is next to
 `balun` and there is a display (on Linux, `DISPLAY` or `WAYLAND_DISPLAY`).
+On Linux the window goes to Wayland when there is a Wayland session (GNOME,
+KDE, COSMIC, sway...) and to X11 otherwise, instead of SDL's own default of
+X11 through XWayland; set `SDL_VIDEODRIVER` (for example `x11`) to choose
+yourself. `balun-gui --video-drivers` lists the drivers its SDL has, and
+`-v` shows the one the window used.
 The window is a 1024x768 BooleOS screen: it opens when a program takes the
 screen (`fb_take`) and hides when the program lets it go or ends. While it
 is open the program gets the keys and the mouse from the window, and its

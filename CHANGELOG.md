@@ -16,10 +16,12 @@ Tested against BooleOS 0.30.0 (stable), on Linux and on Windows: selftest
   on BooleOS. Keys and the mouse in the window become BooleOS input events
   for the program that owns the screen. Raster runs. `--gui auto|on|off`;
   without the helper or a display Balun stays in text mode and the fb calls
-  return -ENODEV.
+  return -ENODEV. On Linux the window goes to Wayland first and to X11
+  without it; `SDL_VIDEODRIVER` still chooses.
 - Tests: Raster under Balun with SDL's dummy video driver, checked from
   pictures of the window (`tests/raster_check.py`), and the selftest with
-  a window. CI runs every test on Windows too, against BooleOS `stable` and
+  a window. On Linux the same test runs on Xvfb and on a headless weston
+  (Wayland first, X11 without it, the person's `SDL_VIDEODRIVER` wins). CI runs every test on Windows too, against BooleOS `stable` and
   `nightly`, and builds `balun-gui` on both hosts.
 
 ### Changed

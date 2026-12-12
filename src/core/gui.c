@@ -57,7 +57,11 @@ int gui_start(int mode) {
         return 0;
     }
     g_gui = g;
-    serial_log("[GUI] framebuffer %ux%ux%u in a window\n", GUI_WIDTH, GUI_HEIGHT, GUI_BPP);
+    char driver[sizeof(g->video_driver) + 1];
+    memcpy(driver, (const char *)g->video_driver, sizeof(g->video_driver));
+    driver[sizeof(g->video_driver)] = '\0';
+    serial_log("[GUI] framebuffer %ux%ux%u in a window (%s)\n", GUI_WIDTH, GUI_HEIGHT, GUI_BPP,
+               driver[0] ? driver : "?");
     return 0;
 }
 

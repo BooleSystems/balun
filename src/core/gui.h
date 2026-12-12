@@ -55,7 +55,8 @@ typedef struct {
     volatile uint32_t quit;             /* set by balun when the session ends */
     volatile uint32_t helper_state;     /* GUI_HELPER_* */
     volatile uint32_t supervisor_pid;   /* the helper ends if this process is gone */
-    uint32_t reserved[19];              /* the header is 128 bytes */
+    char video_driver[16];              /* SDL's video driver, set by the helper when READY */
+    uint32_t reserved[15];              /* the header is 128 bytes */
     gui_event_t ev[GUI_RING];
     uint32_t pixels[GUI_WIDTH * GUI_HEIGHT];   /* 0x00RRGGBB */
 } gui_shared_t;

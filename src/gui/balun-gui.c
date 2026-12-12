@@ -280,7 +280,36 @@ static const char *script_step(Uint32 now, Uint32 last_change) {
    program does not use (SDL_MAIN_HANDLED): main stays main. */
 #undef main
 
+/* On Linux the window goes to Wayland when there is a Wayland session and to
+   X11 otherwise (SDL alone would pick X11 first, through XWayland). A video
+   driver the user chose with SDL_VIDEODRIVER wins. */
+#ifdef _WIN32
+#define PREFERRED_DRIVERS NULL
+#else
+#define PREFERRED_DRIVERS "wayland,x11"
+#endif
+static const char *const preferred = PREFERRED_DRIVERS;
+
+static int list_drivers(void) {
+    printf("compiled:");
+    for (int i = 0; i < SDL_GetNumVideoDrivers(); i++) printf(" %s", SDL_GetVideoDriver(i));
+    const char *mine = getenv("SDL_VIDEODRIVER");
+    printf("\ntried: %s\n", mine && *mine ? mine : preferred ? preferred : "SDL's default");
+    return 0;
+}
+
+static int start_video(void) {
+    const char *mine = getenv("SDL_VIDEODRIVER");
+    int prefer = preferred && !(mine && *mine);
+    if (prefer) SDL_SetHint(SDL_HINT_VIDEODRIVER, preferred);
+    if (SDL_Init(SDL_INIT_VIDEO) == 0) return 0;
+    if (!prefer) return -1;
+    SDL_ResetHint(SDL_HINT_VIDEODRIVER);   /* neither: whatever SDL finds */
+    return SDL_Init(SDL_INIT_VIDEO);
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--video-drivers") == 0) return list_drivers();
     if (argc != 3) {
         fprintf(stderr, "usage: balun-gui SHARED SUPERVISOR_PID (balun starts it)\n");
         return 2;
@@ -300,13 +329,14 @@ int main(int argc, char **argv) {
 
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
-    if (SDL_Init(SDL_INIT_VIDEO) < 0) {
+    if (start_video() < 0) {
         fprintf(stderr, "balun-gui: SDL: %s\n", SDL_GetError());
         g->helper_state = GUI_HELPER_FAILED;
         return 1;
     }
     const char *t = getenv("BALUN_GUI_TEST");
     if (t && *t) g_script = g_step = SDL_strdup(t);
+    SDL_strlcpy(g->video_driver, SDL_GetCurrentVideoDriver(), sizeof(g->video_driver));
     g->helper_state = GUI_HELPER_READY;
 
     SDL_Window *win = NULL;

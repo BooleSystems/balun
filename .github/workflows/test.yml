@@ -13,7 +13,9 @@
 #
 # Both jobs also build balun-gui (SDL2) and run the window tests with SDL's
 # dummy video driver: Raster under Balun, checked from pictures of the
-# window (tests/run.sh, BALUN_REQUIRE_GUI=1).
+# window (tests/run.sh, BALUN_REQUIRE_GUI=1). On Linux the same test also
+# runs on Xvfb and on a headless weston, to check that the window goes to
+# Wayland first and to X11 without it (BALUN_REQUIRE_DISPLAYS=1).
 name: test
 
 on:
@@ -45,7 +47,7 @@ jobs:
       - name: Install the 32-bit toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-multilib python3 libsdl2-dev pkg-config
+          sudo apt-get install -y gcc-multilib python3 libsdl2-dev pkg-config xvfb weston
 
       - name: Build Balun
         run: make clean && make && make gui
@@ -66,6 +68,7 @@ jobs:
       - name: Run the tests
         env:
           BALUN_REQUIRE_GUI: "1"
+          BALUN_REQUIRE_DISPLAYS: "1"
         run: make test
 
   windows:
