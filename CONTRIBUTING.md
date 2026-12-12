@@ -6,9 +6,15 @@ Balun follows BooleOS's releases, not its day-to-day work:
 
 - Each Balun release targets the latest BooleOS stable release (the `stable`
   branch of BooleSystems/BooleOS) and is tested against it.
-- Every time BooleOS publishes a new stable version, Balun gets a new version
-  that follows it, even when nothing in the ABI changed (then the version
-  only records that it was tested against that BooleOS release).
+- Every time BooleOS publishes a new stable version, Balun's CI runs against
+  it (the `linux (BooleOS stable)` and `windows (BooleOS stable)` jobs).
+- A new Balun version comes out only when that BooleOS release brings
+  something Balun has to support: a new ABI version, new or changed system
+  calls, or a change in how programs are built or started. If the CI is green
+  and nothing is new, there is no Balun release; the last one stays valid for
+  that BooleOS release too, and the status table in `README.md` says so.
+  Before BooleOS 1.0 almost every stable release changes the ABI; after 1.0,
+  expect a Balun release only when BooleOS adds system calls.
 - BooleOS's `nightly` branch is only an early warning. The `nightly` CI job
   may fail while BooleOS works on its next ABI; it never blocks a Balun
   release. Its log says which system calls and which ABI version the next
@@ -16,8 +22,8 @@ Balun follows BooleOS's releases, not its day-to-day work:
 
 ## Version numbers
 
-- PATCH (0.1.0 -> 0.1.1): fixes, or a re-test against a new BooleOS release
-  with the same ABI.
+- PATCH (0.1.0 -> 0.1.1): fixes in Balun itself. A re-test against a new
+  BooleOS release with the same ABI needs no new version.
 - MINOR (0.1.x -> 0.2.0): a new BooleOS ABI version (new or changed system
   calls), or something Balun could not do before: a new host operating
   system or a new kind of device (0.3.0: Windows and the window).
@@ -42,6 +48,10 @@ Balun follows BooleOS's releases, not its day-to-day work:
 5. Push to `stable` and wait for the `linux (BooleOS stable)` and
    `windows (BooleOS stable)` CI jobs to pass.
 6. Tag `vX.Y.Z` on that commit.
+
+If step 1 finds no difference and the stable CI jobs pass against the new
+BooleOS release, skip steps 2 to 6: only add that BooleOS release to the
+"tested against" column of the current row in `README.md`.
 
 Balun never changes BooleOS. If a clean fix needs something in BooleOS, open
 an issue there that describes the change.

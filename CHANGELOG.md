@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- `CONTRIBUTING.md`: on each BooleOS stable release Balun's CI runs against
+  it, and a new Balun version comes out only when that release brings
+  something Balun has to support (new ABI, new or changed system calls). A
+  green run with nothing new means no Balun release.
+
 ## [0.3.0] - Windows, a window, BooleOS 0.31
 
 Tested against BooleOS 0.31.0 (stable), on Linux and on Windows: selftest
