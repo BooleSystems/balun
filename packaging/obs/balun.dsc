@@ -3,7 +3,7 @@ Source: balun
 Binary: balun
 Architecture: amd64
 Version: 0.3.0-1
-Maintainer: BooleSystems <balun@boolesystems.invalid>
+Maintainer: BooleSystems <theshannondev@gmail.com>
 Homepage: https://github.com/BooleSystems/balun
 Standards-Version: 4.7.0
 Build-Depends: debhelper-compat (= 13), gcc-multilib, libsdl2-dev, pkgconf

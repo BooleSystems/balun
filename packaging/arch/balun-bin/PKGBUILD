@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Maintainer: BooleSystems <balun@boolesystems.invalid>
+# Maintainer: BooleSystems <theshannondev@gmail.com>
 #
 # Installs the Balun binaries of the GitHub release: balun (static 32-bit
 # x86, needs no 32-bit libraries) and balun-gui (64-bit, SDL2).

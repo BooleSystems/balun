@@ -202,7 +202,7 @@ jobs:
           ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur"
           git config --global user.name "BooleSystems"
-          git config --global user.email "balun@boolesystems.invalid"
+          git config --global user.email "theshannondev@gmail.com"
           for p in balun balun-bin; do
             git clone "ssh://aur@aur.archlinux.org/$p.git" "aur-$p"
             cp packaging/arch/$p/PKGBUILD packaging/arch/$p/.SRCINFO "aur-$p/"

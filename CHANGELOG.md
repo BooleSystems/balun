@@ -14,7 +14,8 @@
   the manifests and, with the secrets set, sends the packages to COPR, the
   AUR, OBS and winget.
 - `make install` (both programs into `$(PREFIX)/bin`) and
-  `tools/packaging.py` (version and hashes of every package).
+  `tools/packaging.py` (version and hashes of every package). The
+  maintainer is BooleSystems <theshannondev@gmail.com>.
 
 ### Fixed
 

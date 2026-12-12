@@ -29,7 +29,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = "https://github.com/BooleSystems/balun"
-MAINT = "BooleSystems <balun@boolesystems.invalid>"
+MAINT = "BooleSystems <theshannondev@gmail.com>"
 
 
 def path(*p):

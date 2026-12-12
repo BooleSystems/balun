@@ -56,5 +56,5 @@ the repository secrets named below. A missing secret only skips its step.
   The first version is reviewed by the winget maintainers.
 - **Scoop:** nothing to set up; the bucket is this repository.
 
-The maintainer in the package files is `BooleSystems
-<balun@boolesystems.invalid>` until a real contact address is chosen.
+The maintainer in the package files is `BooleSystems <theshannondev@gmail.com>`,
+the project's contact address (the same as in BooleOS's SECURITY.md).

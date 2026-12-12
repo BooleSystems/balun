@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Maintainer: BooleSystems <balun@boolesystems.invalid>
+# Maintainer: BooleSystems <theshannondev@gmail.com>
 #
 # Builds Balun from source. balun is a static 32-bit x86 program, so this
 # needs the [multilib] repository (lib32-glibc). Without multilib, use

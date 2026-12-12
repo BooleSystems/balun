@@ -1,7 +1,7 @@
 Source: balun
 Section: otherosfs
 Priority: optional
-Maintainer: BooleSystems <balun@boolesystems.invalid>
+Maintainer: BooleSystems <theshannondev@gmail.com>
 Build-Depends: debhelper-compat (= 13), gcc-multilib, libsdl2-dev, pkgconf
 Standards-Version: 4.7.0
 Homepage: https://github.com/BooleSystems/balun
