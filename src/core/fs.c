@@ -14,6 +14,8 @@
 #include <string.h>
 #include "balun.h"
 
+#undef PATH_MAX
+#undef NAME_MAX
 #define PATH_MAX HOST_PATH_LEN
 #define NAME_MAX (HOST_NAME_LEN - 1)
 

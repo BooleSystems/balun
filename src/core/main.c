@@ -40,23 +40,19 @@ static void usage(FILE *f) {
         "  --version         Balun's version and the BooleOS ABI it implements\n");
 }
 
+/* the last part of a host path ('\\' separates them too on Windows) */
 static const char *base_name(const char *p) {
-    const char *s = strrchr(p, '/');
-    return s ? s + 1 : p;
+    const char *b = p;
+    for (const char *s = p; *s; s++)
+        if (*s == '/' || *s == '\\') b = s + 1;
+    return b;
 }
 
 static int read_file(const char *path, uint8_t **data, uint32_t *size) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return -NOS_ENOENT;
-    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return -NOS_ENOEXEC; }
-    long n = ftell(f);
-    if (n <= 0 || (unsigned long)n > EXEC_MAX_FILE_SIZE) { fclose(f); return -NOS_ENOEXEC; }
-    rewind(f);
-    uint8_t *buf = malloc((size_t)n);
-    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { free(buf); fclose(f); return -NOS_ENOEXEC; }
-    fclose(f);
-    *data = buf;
-    *size = (uint32_t)n;
+    int r = host_read_file(path, data, size, EXEC_MAX_FILE_SIZE);
+    if (r == -1) return -NOS_ENOENT;
+    if (r < 0) return -NOS_ENOEXEC;
+    if (*size == 0) { free(*data); return -NOS_ENOEXEC; }
     return 0;
 }
 
@@ -164,7 +160,7 @@ int main(int argc, char **argv) {
     const char *name = prog;
     host_stat_t st;
     int r;
-    if (strchr(prog, '/') || host_stat(prog, &st) == 0) {
+    if (strchr(prog, '/') || strchr(prog, '\\') || host_stat(prog, &st) == 0) {
         r = read_file(prog, &data, &size);
         /* the name BooleOS would show: the file name without ".elf" */
         static char nm[PROCESS_NAME_MAX];
@@ -201,7 +197,10 @@ int main(int argc, char **argv) {
     fflush(stdout);
     con_init();
 
-    first_t f = { ptab_reserve(name), name, data, size, elf };
+    /* static: a host without fork() (Windows) copies Balun's own data into
+       the first guest's process, and not the supervisor's stack */
+    static first_t f;
+    f = (first_t){ ptab_reserve(name), name, data, size, elf };
     int code = host_run_session(first_guest, &f, &f.ent->host_pid, timeout);
     free(data);
     con_restore();

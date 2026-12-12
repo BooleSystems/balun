@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Balun: run BooleOS programs on another operating system (Linux today).
+# Balun: run BooleOS programs on another operating system (Linux or Windows).
 #
-#   make            build/balun
+#   make            build/balun (build/balun.exe with HOST=windows)
 #   make guests     the BooleOS user programs, from a BooleOS checkout
 #                   (BOOLEOS=../BooleOS), into build/guests
 #   make test       build, then run the tests in tests/
@@ -13,47 +13,78 @@
 #                     headers, so it builds the same for any host.
 #   src/host/$(HOST)/ the host: memory at fixed addresses, catching int 0x80,
 #                     processes, files, the terminal. src/host.h is the line
-#                     between the two. Only HOST=linux exists today.
+#                     between the two. HOST=linux (the default) or windows.
 #
 # On Linux, balun is a static, non-PIE 32-bit x86 program: it has to sit
 # above the BooleOS user address range (src/host/linux/cpu.c). On a 64-bit
 # Debian or Ubuntu host that needs gcc-multilib.
+#
+# On Windows, balun.exe is a 32-bit MinGW-w64 program at a fixed image base,
+# without ASLR, and Balun's own .data and .bss are renamed .bndata and
+# .bnbss so a new process can get a copy of them (src/host/windows/win.h).
+# Build it in an MSYS2 MINGW32 shell (make HOST=windows), or cross-compile
+# from Linux with make HOST=windows CC=i686-w64-mingw32-gcc.
 
 CC      ?= gcc
 BUILD   ?= build
 HOST    ?= linux
 BOOLEOS ?= ../BooleOS
 WARN    := -Wall -Wextra -Wno-format-truncation
+
+ifeq ($(HOST),windows)
+ifeq ($(origin CC),default)
+CC      := gcc
+endif
+OBJCOPY ?= $(patsubst %gcc,%objcopy,$(CC))
+OBJDIR  := $(BUILD)/obj-windows
+BALUN   := $(BUILD)/balun.exe
+WINFLAGS := -fno-common -fno-stack-protector -D__USE_MINGW_ANSI_STDIO=1
+CFLAGS_CORE := -std=c11 -O2 -g $(WARN) $(WINFLAGS) -Dmain=balun_main $(EXTRA_CFLAGS)
+CFLAGS_HOST := -std=gnu11 -O2 -g $(WARN) $(WINFLAGS) $(EXTRA_CFLAGS)
+LDFLAGS := -static -Wl,--image-base,0x10000000 -Wl,--disable-dynamicbase \
+           -Wl,--large-address-aware \
+           -Wl,--wrap=malloc,--wrap=free,--wrap=calloc,--wrap=realloc
+LDLIBS  := -lwinmm
+# Balun's globals in sections of their own (src/host/windows/win.h)
+POSTCC   = $(OBJCOPY) --rename-section .data=.bndata --rename-section .bss=.bnbss $@
+else
+OBJDIR  := $(BUILD)/obj
+BALUN   := $(BUILD)/balun
 CFLAGS_CORE := -m32 -std=c11 -O2 -g $(WARN) -fno-pie -fno-stack-protector $(EXTRA_CFLAGS)
 CFLAGS_HOST := -m32 -std=gnu11 -O2 -g $(WARN) -fno-pie -fno-stack-protector -D_GNU_SOURCE $(EXTRA_CFLAGS)
 LDFLAGS := -m32 -static -no-pie
+LDLIBS  :=
+POSTCC   = true
+endif
 
 CORE_SRCS := $(wildcard src/core/*.c)
 HOST_SRCS := $(wildcard src/host/$(HOST)/*.c)
-OBJS := $(CORE_SRCS:src/%.c=$(BUILD)/obj/%.o) $(HOST_SRCS:src/%.c=$(BUILD)/obj/%.o)
-HDRS := src/host.h src/core/balun.h src/core/abi.h
+OBJS := $(CORE_SRCS:src/%.c=$(OBJDIR)/%.o) $(HOST_SRCS:src/%.c=$(OBJDIR)/%.o)
+HDRS := src/host.h src/core/balun.h src/core/abi.h $(wildcard src/host/$(HOST)/*.h)
 
-all: $(BUILD)/balun
+all: $(BALUN)
 
-$(BUILD)/balun: $(OBJS)
+$(BALUN): $(OBJS)
 	@echo "LD $@"
-	@$(CC) $(LDFLAGS) -o $@ $(OBJS)
+	@$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
 
-$(BUILD)/obj/core/%.o: src/core/%.c $(HDRS)
+$(OBJDIR)/core/%.o: src/core/%.c $(HDRS)
 	@mkdir -p $(dir $@)
 	@echo "CC $<"
 	@$(CC) $(CFLAGS_CORE) -c -o $@ $<
+	@$(POSTCC)
 
-$(BUILD)/obj/host/%.o: src/host/%.c $(HDRS)
+$(OBJDIR)/host/%.o: src/host/%.c $(HDRS)
 	@mkdir -p $(dir $@)
 	@echo "CC $<"
 	@$(CC) $(CFLAGS_HOST) -c -o $@ $<
+	@$(POSTCC)
 
 guests:
 	tools/build-guests.sh "$(BOOLEOS)" "$(BUILD)/guests"
 
-test: $(BUILD)/balun
-	tests/run.sh "$(BUILD)/balun" "$(BUILD)/guests"
+test: $(BALUN)
+	tests/run.sh "$(BALUN)" "$(BUILD)/guests"
 
 check-abi:
 	tools/check-abi.sh "$(BOOLEOS)"

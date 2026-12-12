@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds Balun, builds the BooleOS user programs from a BooleOS checkout,
-# checks that Balun's copy of the ABI matches BooleOS, and runs the tests.
+# checks that Balun's copy of the ABI matches BooleOS, and runs the tests:
+# on Linux, then on Windows with the same BooleOS programs (the Linux job
+# hands them over as an artifact).
 #
 #   stable:  against BooleOS's latest release (its `stable` branch). This is
 #            the job that counts: a Balun version is released only when it
@@ -50,5 +52,51 @@ jobs:
       - name: Build the BooleOS programs
         run: make guests BOOLEOS=booleos
 
+      - name: Keep the BooleOS programs for the Windows job
+        uses: actions/upload-artifact@v4
+        with:
+          name: guests-${{ matrix.booleos }}
+          path: build/guests
+          retention-days: 3
+
       - name: Run the tests
         run: make test
+
+  windows:
+    name: windows (BooleOS ${{ matrix.booleos }})
+    needs: linux
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    continue-on-error: ${{ matrix.booleos == 'nightly' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        booleos: [stable, nightly]
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Keep line endings as they are
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: Install MSYS2 with the 32-bit MinGW toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW32
+          update: false
+          install: make python mingw-w64-i686-gcc
+
+      - name: Build Balun
+        run: make clean && make HOST=windows
+
+      - name: Get the BooleOS programs
+        uses: actions/download-artifact@v4
+        with:
+          name: guests-${{ matrix.booleos }}
+          path: build/guests
+
+      - name: Run the tests
+        run: make test HOST=windows

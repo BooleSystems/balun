@@ -17,7 +17,9 @@
 #define BALUN_ABI_MAJOR 0
 #define BALUN_ABI_MINOR 29
 
-/* System call numbers (kernel/syscall.h). */
+/* System call numbers (kernel/syscall.h). MinGW's stdio.h has a SYS_OPEN
+   of its own; BooleOS's wins here. */
+#undef SYS_OPEN
 #define SYS_WRITE          1
 #define SYS_EXIT           2
 #define SYS_YIELD          3
