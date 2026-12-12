@@ -276,6 +276,10 @@ static const char *script_step(Uint32 now, Uint32 last_change) {
 }
 
 /* ── the window ───────────────────────────────────────────────── */
+/* SDL's pkg-config on Windows adds -Dmain=SDL_main for SDL2main, which this
+   program does not use (SDL_MAIN_HANDLED): main stays main. */
+#undef main
+
 int main(int argc, char **argv) {
     if (argc != 3) {
         fprintf(stderr, "usage: balun-gui SHARED SUPERVISOR_PID (balun starts it)\n");
