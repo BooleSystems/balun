@@ -3,7 +3,8 @@
 #
 #   make            build/balun (build/balun.exe with HOST=windows)
 #   make gui        build/balun-gui, the window for programs that draw
-#                   (needs SDL2: libsdl2-dev, or mingw-w64-i686-SDL2)
+#                   (needs SDL2: libsdl2-dev; on Windows a 64-bit MinGW
+#                   gcc and SDL2, see README.md)
 #   make guests     the BooleOS user programs, from a BooleOS checkout
 #                   (BOOLEOS=../BooleOS), into build/guests
 #   make test       build, then run the tests in tests/

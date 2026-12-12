@@ -61,10 +61,19 @@ The window for programs that draw is a second program, `balun-gui`, built
 with SDL2. It goes next to `balun`; without it Balun runs only text-mode
 programs.
 
+On Linux:
+
 ```
-sudo apt-get install libsdl2-dev pkg-config    # Linux
-pacman -S mingw-w64-i686-SDL2 mingw-w64-i686-pkgconf   # Windows (MSYS2)
-make gui                  # make gui HOST=windows on Windows
+sudo apt-get install libsdl2-dev pkg-config
+make gui
+```
+
+On Windows, `balun-gui.exe` is a 64-bit program (it shares only plain
+32-bit fields with `balun.exe`, and MSYS2 has SDL2 for 64-bit Windows):
+
+```
+pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 mingw-w64-x86_64-pkgconf
+make gui HOST=windows GUI_CC=/mingw64/bin/gcc PKG_CONFIG=/mingw64/bin/pkg-config
 ```
 
 To build the BooleOS user programs and run the tests, point `BOOLEOS` at a

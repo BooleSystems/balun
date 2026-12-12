@@ -93,10 +93,17 @@ jobs:
         with:
           msystem: MINGW32
           update: false
-          install: make python mingw-w64-i686-gcc mingw-w64-i686-SDL2 mingw-w64-i686-pkgconf
+          # balun.exe is 32-bit (MINGW32); balun-gui.exe can be 64-bit, since
+          # it shares only plain 32-bit fields with balun, and MSYS2 keeps
+          # SDL2 for 64-bit Windows
+          install: >-
+            make python mingw-w64-i686-gcc
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 mingw-w64-x86_64-pkgconf
 
       - name: Build Balun
-        run: make clean && make HOST=windows && make gui HOST=windows
+        run: |
+          make clean && make HOST=windows
+          make gui HOST=windows GUI_CC=/mingw64/bin/gcc PKG_CONFIG=/mingw64/bin/pkg-config
 
       - name: Get the BooleOS programs
         uses: actions/download-artifact@v4
