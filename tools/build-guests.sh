@@ -34,18 +34,28 @@ make -s -C "$BOOLEOS/user" CC="$CC" OBJCOPY="$OBJCOPY" LD=ld BUILD="$OUT" all
 
 CFLAGS="-m32 -std=c99 -ffreestanding -fno-stack-protector -fno-builtin -mno-sse -mno-mmx -mno-80387 -nostdlib -O2 -I$BOOLEOS/user/lib -I$BOOLEOS/kernel -I$BOOLEOS/user/lib/arch/x86"
 LINK="$BOOLEOS/user/link.ld"
+# libgcc: 64-bit division helpers (__udivdi3), which BooleOS links into
+# every program since 0.29 (user/Makefile LDLIBS). Last on the line.
+LDLIBS=-lgcc
 
 # The SDK sample, built the way sdk/Makefile builds it.
 if [ -f "$BOOLEOS/sdk/hello.c" ]; then
-    $CC $CFLAGS -T "$LINK" -o "$OUT/hello.elf" "$BOOLEOS/sdk/hello.c" "$OUT/lib/booleos.o" "$OUT/lib/nosstdio.o"
+    $CC $CFLAGS -T "$LINK" -o "$OUT/hello.elf" "$BOOLEOS/sdk/hello.c" "$OUT/lib/booleos.o" "$OUT/lib/nosstdio.o" $LDLIBS
 fi
 
 # Balun's own test programs.
 for src in "$HERE"/tests/guests/*.c; do
     [ -f "$src" ] || continue
     name=$(basename "$src" .c)
-    $CC $CFLAGS -T "$LINK" -o "$OUT/$name.elf" "$src" "$OUT/lib/booleos.o" "$OUT/lib/nosstdio.o"
+    $CC $CFLAGS -T "$LINK" -o "$OUT/$name.elf" "$src" "$OUT/lib/booleos.o" "$OUT/lib/nosstdio.o" $LDLIBS
 done
+
+# Programs built by earlier BooleOS releases and the output they must print
+# (tools/compat, from BooleOS 0.29). tests/run.sh runs each one.
+rm -rf "$OUT/compat"
+if [ -d "$BOOLEOS/tools/compat" ]; then
+    cp -r "$BOOLEOS/tools/compat" "$OUT/compat"
+fi
 
 # The ramfs image, with the names tools/Makefile gives the programs.
 set --

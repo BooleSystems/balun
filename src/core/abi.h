@@ -2,10 +2,11 @@
 /* balun/src/core/abi.h - the BooleOS user ABI as Balun sees it.
  *
  * Copied by hand from the BooleOS tree (kernel/syscall.h, kernel/abi_note.h,
- * kernel/input_event.h, kernel/exec.c, kernel/elf.h, kernel/syscall.c) at
- * BooleOS 0.28.0-nightly. tools/check-abi.sh compares the syscall numbers
- * with a BooleOS checkout, and CI runs it, so a renumbered or new call shows
- * up as a failed check instead of a silent difference.
+ * kernel/input_event.h, kernel/nos_errno.h, kernel/clock_ping.h,
+ * kernel/exec.c, kernel/elf.h, kernel/syscall.c) at BooleOS 0.29.0.
+ * tools/check-abi.sh compares the syscall numbers, the error codes and the
+ * ABI version with a BooleOS checkout, and CI runs it, so a renumbered or
+ * new call shows up as a failed check instead of a silent difference.
  */
 #ifndef BALUN_ABI_H
 #define BALUN_ABI_H
@@ -14,7 +15,7 @@
 
 /* The BooleOS syscall ABI this Balun implements (kernel/abi_note.h). */
 #define BALUN_ABI_MAJOR 0
-#define BALUN_ABI_MINOR 28
+#define BALUN_ABI_MINOR 29
 
 /* System call numbers (kernel/syscall.h). */
 #define SYS_WRITE          1
@@ -59,7 +60,50 @@
 #define SYS_FB_INFO       40
 #define SYS_FB_TAKE       41
 #define SYS_FB_BLIT       42
-#define SYS_COUNT         43   /* one past the highest number */
+#define SYS_CLOCK         43
+#define SYS_ICMP_ECHO     44
+#define SYS_COUNT         45   /* one past the highest number */
+
+/* Error codes (kernel/nos_errno.h, ABI 0.29). A call that fails returns
+   minus one of these; the numbers are Linux's for the same meaning. */
+#define NOS_EPERM          1
+#define NOS_ENOENT         2
+#define NOS_ESRCH          3
+#define NOS_EIO            5
+#define NOS_ENOEXEC        8
+#define NOS_EBADF          9
+#define NOS_EAGAIN        11
+#define NOS_ENOMEM        12
+#define NOS_EFAULT        14
+#define NOS_EBUSY         16
+#define NOS_EEXIST        17
+#define NOS_ENODEV        19
+#define NOS_ENOTDIR       20
+#define NOS_EISDIR        21
+#define NOS_EINVAL        22
+#define NOS_EMFILE        24
+#define NOS_ENOSPC        28
+#define NOS_ERANGE        34
+#define NOS_ENOSYS        38
+#define NOS_ENOTEMPTY     39
+#define NOS_ETIMEDOUT    110
+#define NOS_EHOSTUNREACH 113
+
+/* The 32-bit value a call returns for error e. */
+#define NOS_ERR(e)   ((uint32_t)-(int32_t)(e))
+
+/* SYS_CLOCK and SYS_ICMP_ECHO (kernel/clock_ping.h). */
+#define NOS_CLOCK_MONOTONIC 0
+#define NOS_CLOCK_REALTIME  1
+
+typedef struct {
+    uint32_t size;        /* sizeof(nos_echo_t) */
+    uint32_t ip;
+    uint32_t seq;         /* 0..65535 */
+    uint32_t timeout_ms;
+    uint64_t rtt_ns;      /* out */
+} nos_echo_t;
+_Static_assert(sizeof(nos_echo_t) == 24, "nos_echo_t is 24 bytes in the ABI");
 
 /* Address space (kernel/elf.h, kernel/exec.c). Programs are linked at
    0x01000000 (user/link.ld); every PT_LOAD segment must lie in

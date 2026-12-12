@@ -9,7 +9,7 @@
 #include "abi.h"
 #include "../host.h"
 
-#define BALUN_VERSION "0.1.1"
+#define BALUN_VERSION "0.2.0"
 
 /* Exit codes of the balun command itself (not of the guest). */
 #define BALUN_EXIT_UNSUPPORTED 125  /* the guest made a call Balun does not implement */
@@ -155,9 +155,9 @@ void fs_init(void);              /* loads the ramfs */
 extern char g_cwd[GETCWD_MAX];   /* guest path, "/" or "/FOO/BAR" (8.3, uppercase) */
 /* Finds a program or file the way vfs_open() does: ramfs first (exact name),
    then the disk relative to the cwd. Reads it whole into a malloc'd buffer.
-   0 ok, -1 not found, -2 too large / unreadable. */
+   0 ok, -NOS_ENOENT not found, -NOS_ENOEXEC empty / too large / unreadable. */
 int  fs_read_whole(const char *name, uint8_t **data, uint32_t *size);
-int  fs_open(const char *name);              /* guest fd or -1 */
+int  fs_open(const char *name);              /* guest fd, or -NOS_E* (all fs_ calls) */
 int  fs_create(const char *name);
 int  fs_close(int gfd);
 void fs_close_all(void);
@@ -165,7 +165,7 @@ int  fs_read(gfd_t *f, void *buf, uint32_t len);
 int  fs_write(gfd_t *f, const void *buf, uint32_t len);
 int  fs_write_all(gfd_t *f, const void *buf, uint32_t len);
 gfd_t *fs_get(uint32_t gfd);                 /* NULL if not open */
-int  fs_alloc(void);                         /* a free table index, or -1 */
+int  fs_alloc(void);                         /* a free table index, or -NOS_EMFILE */
 int  fs_readdir(const char *path);
 int  fs_mkdir(const char *path);
 int  fs_unlink(const char *path, int is_dir);

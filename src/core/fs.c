@@ -260,10 +260,23 @@ static int resolve_dir(const char *path, dirref_t *out) {
     return dir_enter(out, comp);
 }
 
+/* resolve_dir() with the kernel's error: -ENOTDIR when the last component
+   is a file, -ENOENT when something is missing (sys_chdir, sys_readdir). */
+static int resolve_dir_err(const char *path, dirref_t *out) {
+    if (resolve_dir(path, out)) return 0;
+    dirref_t parent;
+    uint8_t n[11];
+    char hn[NAME_MAX + 1];
+    int isdir = 0;
+    if (resolve_path(path, &parent, n) && !is_dot(n) && dir_lookup(&parent, n, hn, &isdir, NULL) && !isdir)
+        return -NOS_ENOTDIR;
+    return -NOS_ENOENT;
+}
+
 /* ── open files ───────────────────────────────────────────────── */
 int fs_alloc(void) {
     for (int i = 0; i < FD_PER_PROC; i++) if (g_fds[i].kind == FD_FREE) return i;
-    return -1;
+    return -NOS_EMFILE;
 }
 
 gfd_t *fs_get(uint32_t gfd) {
@@ -308,9 +321,9 @@ static int open_existing(const char *name, gfd_t *f) {
     }
     char hp[PATH_MAX];
     host_stat_t st;
-    if (!disk_find_file(name, hp, sizeof(hp), &st)) return -1;
+    if (!disk_find_file(name, hp, sizeof(hp), &st)) return -NOS_ENOENT;
     host_file_t hf = host_file_open(hp, 0);
-    if (hf < 0) return -1;
+    if (hf < 0) return -NOS_EIO;
     memset(f, 0, sizeof(*f));
     f->kind = FD_DISK;
     f->hf = hf;
@@ -320,32 +333,36 @@ static int open_existing(const char *name, gfd_t *f) {
     return 0;
 }
 
+/* The functions below return what kernel/fs/vfs.c and fat16.c return in
+   BooleOS 0.29: 0 or a result, or minus a NOS_E* code (abi.h). */
 int fs_open(const char *name) {
     int j = fs_alloc();
-    if (j < 0) return -1;
-    if (open_existing(name, &g_fds[j]) < 0) { g_fds[j].kind = FD_FREE; return -1; }
+    if (j < 0) return j;
+    int r = open_existing(name, &g_fds[j]);
+    if (r < 0) { g_fds[j].kind = FD_FREE; return r; }
     fs_register_open();
     return FD_BASE + j;
 }
 
 int fs_create(const char *name) {
     int j = fs_alloc();
-    if (j < 0) return -1;
+    if (j < 0) return j;
     if (open_existing(name, &g_fds[j]) == 0) { fs_register_open(); return FD_BASE + j; }
     g_fds[j].kind = FD_FREE;
-    if (!g_disk[0]) return -1;
+    if (!g_disk[0]) return -NOS_ENODEV;
     dirref_t parent;
     uint8_t n[11];
-    if (!resolve_path(name, &parent, n) || is_dot(n)) return -1;
+    if (!resolve_path(name, &parent, n)) return -NOS_ENOENT;
+    if (is_dot(n)) return -NOS_EISDIR;
     char hn[NAME_MAX + 1];
     int isdir;
-    if (dir_lookup(&parent, n, hn, &isdir, NULL)) return -1;   /* a directory */
+    if (dir_lookup(&parent, n, hn, &isdir, NULL)) return -NOS_EISDIR;   /* a directory */
     char disp[13], rel[PATH_MAX], hp[PATH_MAX];
     name83_str(n, disp);
     join(rel, sizeof(rel), parent.host, disp);
     host_path(hp, sizeof(hp), rel);
     host_file_t hf = host_file_open(hp, 1);
-    if (hf < 0) return -1;
+    if (hf < 0) return -NOS_EIO;
     host_file_close(hf);
     return fs_open(name);
 }
@@ -359,7 +376,7 @@ static void close_slot(gfd_t *f) {
 
 int fs_close(int gfd) {
     gfd_t *f = fs_get((uint32_t)gfd);
-    if (!f) return -1;
+    if (!f) return -NOS_EBADF;
     close_slot(f);
     fs_register_open();
     return 0;
@@ -381,37 +398,43 @@ int fs_read(gfd_t *f, void *buf, uint32_t len) {
     if (f->kind == FD_DISK) {
         int got = host_file_read_at(f->hf, buf, len, f->pos);
         if (got > 0) f->pos += (uint32_t)got;
-        return got;
+        return got < 0 ? -NOS_EIO : got;
     }
-    if (f->kind == FD_PIPE_R) return host_stream_read(f->hf, buf, len);
-    return -1;
+    if (f->kind == FD_PIPE_R) {
+        int got = host_stream_read(f->hf, buf, len);
+        return got < 0 ? -NOS_EIO : got;
+    }
+    return -NOS_EBADF;   /* the write end of a pipe */
 }
 
 int fs_write(gfd_t *f, const void *buf, uint32_t len) {
     if (f->kind == FD_DISK) {
         int put = host_file_write_at(f->hf, buf, len, f->pos);
         if (put > 0) f->pos += (uint32_t)put;
-        return put;
+        return put < 0 ? -NOS_EIO : put;
     }
-    if (f->kind == FD_PIPE_W) return host_stream_write(f->hf, buf, len);   /* -1: no reader left */
-    return -1;   /* the ramfs is read-only */
+    if (f->kind == FD_PIPE_W) {
+        int put = host_stream_write(f->hf, buf, len);   /* -1: no reader left */
+        return put < 0 ? -NOS_EIO : put;
+    }
+    return -NOS_EIO;   /* the ramfs is read-only: vfs_write() -1, which sys_write() reports as EIO */
 }
 
 int fs_write_all(gfd_t *f, const void *buf, uint32_t len) {
-    if (f->kind != FD_DISK) return -1;
-    if (host_file_truncate(f->hf, 0) < 0) return -1;
-    return host_file_write_at(f->hf, buf, len, 0) == (int)len ? 0 : -1;
+    if (f->kind != FD_DISK) return -NOS_EBADF;
+    if (host_file_truncate(f->hf, 0) < 0) return -NOS_EIO;
+    return host_file_write_at(f->hf, buf, len, 0) == (int)len ? 0 : -NOS_EIO;
 }
 
 int fs_pipe(int fds[2]) {
     int rj = fs_alloc();
-    if (rj < 0) return -1;
+    if (rj < 0) return rj;
     g_fds[rj].kind = FD_PIPE_R;            /* hold the slot while looking for the next */
     int wj = fs_alloc();
     g_fds[rj].kind = FD_FREE;
-    if (wj < 0) return -1;
+    if (wj < 0) return wj;
     host_file_t p[2];
-    if (host_pipe(p) < 0) return -1;
+    if (host_pipe(p) < 0) return -NOS_ENOMEM;   /* pipe_create(): every pipe in use */
     memset(&g_fds[rj], 0, sizeof(gfd_t));
     memset(&g_fds[wj], 0, sizeof(gfd_t));
     g_fds[rj].kind = FD_PIPE_R; g_fds[rj].hf = p[0];
@@ -424,9 +447,9 @@ int fs_pipe(int fds[2]) {
 int fs_read_whole(const char *name, uint8_t **data, uint32_t *size) {
     rentry_t *r = ramfs_find(name);
     if (r) {
-        if (r->size == 0 || r->size > EXEC_MAX_FILE_SIZE) return -2;
+        if (r->size == 0 || r->size > EXEC_MAX_FILE_SIZE) return -NOS_ENOEXEC;
         uint8_t *copy = malloc(r->size);
-        if (!copy) return -2;
+        if (!copy) return -NOS_ENOMEM;
         memcpy(copy, r->data, r->size);
         *data = copy;
         *size = r->size;
@@ -434,9 +457,10 @@ int fs_read_whole(const char *name, uint8_t **data, uint32_t *size) {
     }
     char hp[PATH_MAX];
     host_stat_t st;
-    if (!disk_find_file(name, hp, sizeof(hp), &st)) return -1;
-    if (st.size == 0) return -2;
-    return host_read_file(hp, data, size, EXEC_MAX_FILE_SIZE) < 0 ? -2 : 0;
+    if (!disk_find_file(name, hp, sizeof(hp), &st)) return -NOS_ENOENT;
+    if (st.size == 0 || st.size > EXEC_MAX_FILE_SIZE) return -NOS_ENOEXEC;
+    int rr = host_read_file(hp, data, size, EXEC_MAX_FILE_SIZE);
+    return rr == 0 ? 0 : rr == -1 ? -NOS_EIO : -NOS_ENOEXEC;
 }
 
 /* ── directories ──────────────────────────────────────────────── */
@@ -476,12 +500,13 @@ int fs_readdir(const char *path) {
     dirref_t dir;
     cwd_ref(&dir);
     if (path && path[0]) {
-        if (!g_disk[0]) return -1;
-        if (!resolve_dir(path, &dir)) {
+        if (!g_disk[0]) return -NOS_ENODEV;
+        int r = resolve_dir_err(path, &dir);
+        if (r < 0) {
             con_puts("ls: no such directory: ");
             con_puts(path);
             con_puts("\n");
-            return -1;
+            return r;
         }
     }
     int any = 0;
@@ -518,9 +543,10 @@ int fs_readdir(const char *path) {
 }
 
 int fs_chdir(const char *path) {
-    if (!g_disk[0]) return -1;
+    if (!g_disk[0]) return -NOS_ENODEV;
     dirref_t d;
-    if (!resolve_dir(path, &d)) return -1;
+    int r = resolve_dir_err(path, &d);
+    if (r < 0) return r;
     snprintf(g_cwd_host, sizeof(g_cwd_host), "%s", d.host);
     snprintf(g_cwd, sizeof(g_cwd), "%s", d.guest);
     fs_register_open();
@@ -528,18 +554,19 @@ int fs_chdir(const char *path) {
 }
 
 int fs_mkdir(const char *path) {
-    if (!g_disk[0]) return -1;
+    if (!g_disk[0]) return -NOS_ENODEV;
     dirref_t parent;
     uint8_t n[11];
-    if (!resolve_path(path, &parent, n) || is_dot(n)) return -1;
+    if (!resolve_path(path, &parent, n)) return -NOS_ENOENT;
+    if (is_dot(n)) return 0;   /* "." and ".." exist and are directories */
     char hn[NAME_MAX + 1];
     int isdir;
-    if (dir_lookup(&parent, n, hn, &isdir, NULL)) return isdir ? 0 : -1;
+    if (dir_lookup(&parent, n, hn, &isdir, NULL)) return isdir ? 0 : -NOS_EEXIST;
     char disp[13], rel[PATH_MAX], hp[PATH_MAX];
     name83_str(n, disp);
     join(rel, sizeof(rel), parent.host, disp);
     host_path(hp, sizeof(hp), rel);
-    return host_mkdir(hp);
+    return host_mkdir(hp) < 0 ? -NOS_EIO : 0;
 }
 
 /* fat16_entry_busy(): a file open in a live process, or a directory that
@@ -563,21 +590,34 @@ static int entry_busy(const host_stat_t *st, const char *guest_dir, int is_dir) 
     return busy;
 }
 
+static int count_entry(const host_stat_t *de, void *arg) {
+    (void)de;
+    (*(int *)arg)++;
+    return 1;   /* one is enough */
+}
+
 int fs_unlink(const char *path, int is_dir) {
-    if (!g_disk[0]) return -1;
+    if (!g_disk[0]) return -NOS_ENODEV;
     dirref_t parent;
     uint8_t n[11];
-    if (!resolve_path(path, &parent, n) || is_dot(n)) return -1;
+    if (!resolve_path(path, &parent, n)) return -NOS_ENOENT;
+    if (is_dot(n)) return is_dir ? -NOS_EBUSY : -NOS_EISDIR;
     char hn[NAME_MAX + 1];
     int isdir;
     host_stat_t st;
-    if (!dir_lookup(&parent, n, hn, &isdir, &st)) return -1;
-    if (isdir != is_dir) return -1;
+    if (!dir_lookup(&parent, n, hn, &isdir, &st)) return -NOS_ENOENT;
+    if (isdir != is_dir) return is_dir ? -NOS_ENOTDIR : -NOS_EISDIR;
     char disp[13], guest[GETCWD_MAX], rel[PATH_MAX], hp[PATH_MAX];
     name83_str(n, disp);
     guest_join(guest, sizeof(guest), parent.guest, disp);
-    if (entry_busy(&st, guest, is_dir)) return -1;
+    if (entry_busy(&st, guest, is_dir)) return -NOS_EBUSY;
     join(rel, sizeof(rel), parent.host, hn);
     host_path(hp, sizeof(hp), rel);
-    return is_dir ? host_rmdir(hp) : host_unlink(hp);
+    if (is_dir) {
+        int entries = 0;
+        host_dir_each(hp, count_entry, &entries);
+        if (entries) return -NOS_ENOTEMPTY;
+        return host_rmdir(hp) < 0 ? -NOS_EIO : 0;
+    }
+    return host_unlink(hp) < 0 ? -NOS_EIO : 0;
 }

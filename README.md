@@ -11,16 +11,18 @@ planned for after BooleOS 1.0.
 
 ## Status
 
-Balun 0.1.1 implements every system call of the BooleOS 0.28 ABI and is
-tested against BooleOS 0.28.0. Text-mode programs work: `hello`, `init`,
+Balun 0.2.0 implements every system call of the BooleOS 0.29 ABI and is
+tested against BooleOS 0.29.0. Text-mode programs work: `hello`, `init`,
 `cat`, `forktest` and the shell (`ls`, `cd`, `mkdir`, `cat`, `run`, `ps`,
-`lspci`, pipes, background programs). The BooleOS selftest passes all 41 of
-its checks.
+`lspci`, pipes, background programs). The BooleOS selftest passes all 42 of
+its checks, and so do the binary compatibility programs BooleOS keeps in
+`tools/compat` (programs built for 0.27, 0.28 and 0.29).
 
 | Balun | BooleOS ABI | Tested against          |
 |-------|-------------|-------------------------|
 | 0.1.0 | 0.28        | BooleOS 0.28.0-nightly  |
 | 0.1.1 | 0.28        | BooleOS 0.28.0 (stable) |
+| 0.2.0 | 0.29        | BooleOS 0.29.0 (stable) |
 
 Each Balun release targets the latest BooleOS release (BooleOS's `stable`
 branch): every new BooleOS stable version gets a Balun version that follows
@@ -80,7 +82,7 @@ the one argument string the program reads with `nos_getarg()`.
 | `--disk DIR` | a directory that stands in for the FAT16 disk (8.3 names, case-insensitive) |
 | `--ramfs PATH` | the ramfs: a `ramfs.img` (as BooleOS builds it) or a directory of files |
 | `--timeout SECS` | end the session after SECS seconds |
-| `--lenient` | an unsupported call returns -1 instead of stopping the program |
+| `--lenient` | an unsupported call returns -ENOSYS (-38) instead of stopping the program |
 | `--deny NUM` | treats system call NUM as unsupported, to see whether a program needs it (can be repeated) |
 | `--ansi`, `--no-ansi` | colours and cursor moves (default: on when stdout is a terminal) |
 | `--echo`, `--no-echo` | echo what the program reads (default: on when stdin is a terminal) |
@@ -122,7 +124,14 @@ a forked child) gets 2 seconds to finish and is then stopped.
   without the network card and without BARs. The devices are only names:
   nothing can be done with them.
 - No USB, network or framebuffer devices; the GUI (Raster) does not run
-  yet.
+  yet. With no network card, `icmp_echo` returns -ENODEV and `ping` -1,
+  as on a BooleOS machine without one.
+- `clock(MONOTONIC)` counts from the start of the Balun session in 10 ms
+  ticks, like `uptime`; `clock(REALTIME)` returns -ENODEV, as on BooleOS
+  0.29.
+- Failed calls return the same negative error codes BooleOS returns
+  (`-ENOENT`, `-EBADF`, `-EFAULT`, ...; `kernel/nos_errno.h`), and an
+  unknown call number returns -ENOSYS.
 - `meminfo` and the `ps` columns RUNS and ESP are approximations: the
   numbers BooleOS gets from its own memory manager and scheduler do not
   exist on Linux.

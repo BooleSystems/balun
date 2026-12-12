@@ -178,10 +178,10 @@ int pages_prepare_write(uint32_t addr, uint32_t len) {
 
 uint32_t pages_refcount(uint32_t addr) {
     int i = page_index(addr);
-    if (i < 0 || g_slot < 0 || !guest_ptr_valid(addr, 1)) return (uint32_t)-1;
+    if (i < 0 || g_slot < 0 || !guest_ptr_valid(addr, 1)) return NOS_ERR(NOS_EFAULT);
     ft_lock();
     uint32_t f = g_ft->map[g_slot][i];
-    uint32_t r = f ? g_ft->ref[f] : (uint32_t)-1;
+    uint32_t r = f ? g_ft->ref[f] : NOS_ERR(NOS_EFAULT);
     ft_unlock();
     return r;
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* tests/guests/unknown.c: a system call number BooleOS does not have.
- * The kernel returns -1 and goes on, and so must Balun. */
+ * The kernel returns -ENOSYS (-1 before 0.29) and goes on, and so must
+ * Balun. */
 #include "booleos.h"
 #include "nos_arch.h"
 

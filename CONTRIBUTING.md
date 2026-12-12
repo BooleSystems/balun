@@ -24,14 +24,17 @@ Balun follows BooleOS's releases, not its day-to-day work:
 ## Updating Balun to a new BooleOS stable release
 
 1. Check out BooleOS at its new `stable` head and run
-   `tools/check-abi.sh ../BooleOS`. It lists every system call number and
-   the ABI version that differ.
+   `tools/check-abi.sh ../BooleOS`. It lists every system call number,
+   error code and the ABI version that differ.
 2. Bring `src/core/abi.h` in line, then implement each new call in
    `src/core/sys.c` the way `kernel/syscall.c` does it (same checks, same
    return values, same console text). A call that cannot be answered on the
    host goes through `unsupported()`, which names the call number.
 3. `make clean && make`, `make guests BOOLEOS=../BooleOS`, `make test`. The
-   BooleOS selftest has to pass every check, with no `--lenient`.
+   BooleOS selftest has to pass every check, with no `--lenient`, and so do
+   BooleOS's compatibility programs (`tools/compat`, run as `compat_*`
+   cases). If BooleOS changed how it links programs (as 0.29 added
+   `-lgcc`), mirror it in `tools/build-guests.sh`.
 4. Update the status table in `README.md` (Balun version, ABI, the BooleOS
    release it was tested against), `BALUN_VERSION` in `src/core/balun.h` and
    `CHANGELOG.md`.

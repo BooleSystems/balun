@@ -16,6 +16,10 @@ G=$(realpath "${2:?usage: tests/run.sh BALUN GUESTS}")
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+# the ABI version this Balun implements, for the messages that name it
+ABI=$(awk '$2 == "BALUN_ABI_MAJOR" {M=$3} $2 == "BALUN_ABI_MINOR" {m=$3} END {print M "." m}' "$HERE/src/core/abi.h")
+
 pass=0
 fail=0
 failed=()
@@ -61,6 +65,31 @@ bad() {
     failed+=("$1")
     printf 'FAIL  %-22s %s\n' "$1" "$2"
     sed 's/^/      | /' "$LAST_OUT" | tail -20
+}
+
+# matches NAME EXPECTED_FILE: each line of EXPECTED_FILE is a regular
+# expression that must match a whole output line, in order (other lines may
+# come between them). The format of BooleOS's tools/compat/*.out.
+matches() {
+    local why
+    if ! why=$(python3 - "$2" "$LAST_OUT" <<'EOF'
+import re, sys
+want = [l.rstrip("\n") for l in open(sys.argv[1], encoding="ascii") if l.strip()]
+lines = [l.rstrip("\r\n") for l in open(sys.argv[2], errors="replace")]
+i = 0
+for w in want:
+    while i < len(lines) and not re.fullmatch(w, lines[i]):
+        i += 1
+    if i == len(lines):
+        print("no line matches: " + w)
+        sys.exit(1)
+    i += 1
+EOF
+    ); then
+        bad "$1" "$why"
+        return 1
+    fi
+    return 0
 }
 
 new_disk() {
@@ -133,12 +162,12 @@ run unsupported 125 "" -- --deny 34 "$G/unsupported.elf" &&
     has unsupported "made system call 34 (pageref), which Balun does not support" && ok unsupported
 
 run lenient 0 "" -- --lenient --deny 34 "$G/unsupported.elf" &&
-    has lenient "returned -1 (--lenient)" "unsupported: pageref returned -1" && ok lenient
+    has lenient "returned -ENOSYS (--lenient)" "unsupported: pageref returned -38" && ok lenient
 
 run pageref 0 "" -- "$G/unsupported.elf" && has pageref "unsupported: pageref returned 1" && ok pageref
 
 run unknown 3 "" -- "$G/unknown.elf" &&
-    has unknown "unknown: call 200 returned -1" && ok unknown
+    has unknown "unknown: call 200 returned -38" && ok unknown
 
 run crash 139 "" -- "$G/crash.elf" &&
     has crash "crash (pid 1) crashed: #PF Page Fault" "address=0x00400000" && ok crash
@@ -150,7 +179,7 @@ run not_found 127 "" -- no-such-program && has not_found "not found" && ok not_f
 
 # ── the ABI note ────────────────────────────────────────────────
 run abi_info 0 "" -- --info "$G/hello.elf" &&
-    has abi_info "BooleOS ABI 0.28, entry 0x01000000" && ok abi_info
+    has abi_info "BooleOS ABI $ABI, entry 0x01000000" && ok abi_info
 
 # patch_note FILE OUT MODE: MODE "newer" sets the minor to 99, "none" breaks
 # the note's name so no note is found
@@ -171,11 +200,34 @@ EOF
 
 patch_note "$G/hello.elf" "$WORK/newer.elf" newer
 run abi_newer 126 "" -- "$WORK/newer.elf" &&
-    has abi_newer "needs BooleOS ABI 0.99; this Balun implements 0.28" && ok abi_newer
+    has abi_newer "needs BooleOS ABI 0.99; this Balun implements $ABI" && ok abi_newer
 
 patch_note "$G/hello.elf" "$WORK/nonote.elf" none
 run abi_none 0 "" -- "$WORK/nonote.elf" &&
     has abi_none "has no BooleOS ABI note" "Hello from BooleOS!" && ok abi_none
+
+# ── programs built by earlier BooleOS releases ──────────────────
+# BooleOS keeps, in tools/compat/<X.Y>/, programs built by each release with
+# the output they must print (tools/build-guests.sh copies them to
+# GUESTS/compat). Balun runs the very same binaries: an old program must
+# still work. Plus the abicheck of the BooleOS being tested, against
+# compat/abicheck.out. Nothing to do for a BooleOS without tools/compat.
+if [ -d "$G/compat" ]; then
+    for elf in "$G"/compat/*/*.ELF; do
+        [ -f "$elf" ] || continue
+        v=$(basename "$(dirname "$elf")")
+        n=$(basename "$elf" .ELF)
+        case_name="compat_${v}_$(echo "$n" | tr 'A-Z' 'a-z')"
+        D=$(new_disk)
+        run "$case_name" 0 "" -- --disk "$D" "$elf" &&
+            matches "$case_name" "${elf%.ELF}.out" && ok "$case_name"
+    done
+    if [ -f "$G/abicheck.elf" ] && [ -f "$G/compat/abicheck.out" ]; then
+        D=$(new_disk)
+        run abicheck 0 "" -- --disk "$D" "$G/abicheck.elf" &&
+            matches abicheck "$G/compat/abicheck.out" && ok abicheck
+    fi
+fi
 
 echo
 echo "$pass passed, $fail failed"

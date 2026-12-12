@@ -1,10 +1,28 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - BooleOS 0.29
+
+Tested against BooleOS 0.29.0 (stable): selftest 42/42.
 
 ### Added
+- `clock` (43): the monotonic clock in nanoseconds, from the same 10 ms
+  ticks as `uptime`; the real-time clock returns -ENODEV.
+- `icmp_echo` (44): checks its arguments like BooleOS and returns -ENODEV,
+  since Balun has no network card.
+- Tests: BooleOS's binary compatibility programs (`tools/compat`, built for
+  0.27, 0.28 and 0.29) and `abicheck` run as test cases.
+- `tools/check-abi.sh` also compares the error codes with
+  `kernel/nos_errno.h`.
 - CONTRIBUTING.md: each Balun release follows the latest BooleOS stable
   release, and the steps to update Balun when a new one comes out.
+
+### Changed
+- ABI 0.29. Failed calls return the negative error codes BooleOS 0.29
+  returns (`-ENOENT`, `-EBADF`, `-EFAULT`, `-EINVAL`, ...) instead of -1;
+  an unknown call number and `--lenient` return -ENOSYS.
+- `setcolor` and `set_raw_mode` reject out-of-range arguments with
+  -EINVAL, as BooleOS 0.29 does.
+- Guest programs are linked with `-lgcc`, as BooleOS 0.29 links them.
 
 ## [0.1.1] - BooleOS selftest 41/41
 

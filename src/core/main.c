@@ -47,13 +47,13 @@ static const char *base_name(const char *p) {
 
 static int read_file(const char *path, uint8_t **data, uint32_t *size) {
     FILE *f = fopen(path, "rb");
-    if (!f) return -1;
-    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return -2; }
+    if (!f) return -NOS_ENOENT;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return -NOS_ENOEXEC; }
     long n = ftell(f);
-    if (n <= 0 || (unsigned long)n > EXEC_MAX_FILE_SIZE) { fclose(f); return -2; }
+    if (n <= 0 || (unsigned long)n > EXEC_MAX_FILE_SIZE) { fclose(f); return -NOS_ENOEXEC; }
     rewind(f);
     uint8_t *buf = malloc((size_t)n);
-    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { free(buf); fclose(f); return -2; }
+    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { free(buf); fclose(f); return -NOS_ENOEXEC; }
     fclose(f);
     *data = buf;
     *size = (uint32_t)n;
@@ -175,8 +175,8 @@ int main(int argc, char **argv) {
     } else {
         r = fs_read_whole(prog, &data, &size);
     }
-    if (r == -1) { balun_err("%s: not found\n", prog); return BALUN_EXIT_NOT_FOUND; }
-    if (r < 0)   { balun_err("%s: empty, too large or unreadable\n", prog); return BALUN_EXIT_LOAD; }
+    if (r == -NOS_ENOENT) { balun_err("%s: not found\n", prog); return BALUN_EXIT_NOT_FOUND; }
+    if (r < 0)            { balun_err("%s: empty, too large or unreadable\n", prog); return BALUN_EXIT_LOAD; }
 
     uint32_t maj = 0, min = 0;
     int abi = elf_abi(data, size, &maj, &min);
