@@ -57,10 +57,12 @@ static int map_range(uint32_t start, uint32_t end) {
     g_reg[g_nreg].start = start;
     g_reg[g_nreg].end = end;
     g_nreg++;
+    pages_loaded(start, end);
     return 0;
 }
 
 void guest_unmap_all(void) {
+    pages_unloaded();
     for (int i = 0; i < g_nreg; i++)
         host_unmap(g_reg[i].start, g_reg[i].end - g_reg[i].start);
     g_nreg = 0;

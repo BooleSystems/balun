@@ -43,6 +43,11 @@ int host_map_fixed(uint32_t addr, uint32_t len) {
     return 0;
 }
 
+int host_protect(uint32_t addr, uint32_t len, int writable) {
+    int prot = PROT_READ | PROT_EXEC | (writable ? PROT_WRITE : 0);
+    return mprotect((void *)(uintptr_t)addr, len, prot) == 0 ? 0 : -1;
+}
+
 void host_unmap(uint32_t addr, uint32_t len) {
     munmap((void *)(uintptr_t)addr, len);
 }

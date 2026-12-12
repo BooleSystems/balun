@@ -1,7 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Builds Balun and the BooleOS user programs from BooleOS's nightly branch,
-# checks that Balun's copy of the ABI still matches BooleOS, and runs the
-# tests. The daily run catches a BooleOS change that Balun has to follow.
+# Builds Balun, builds the BooleOS user programs from a BooleOS checkout,
+# checks that Balun's copy of the ABI matches BooleOS, and runs the tests.
+#
+#   stable:  against BooleOS's latest release (its `stable` branch). This is
+#            the job that counts: a Balun version is released only when it
+#            is green.
+#   nightly: against BooleOS's `nightly` branch, as an early warning of a
+#            BooleOS change Balun will have to follow. It may fail while
+#            BooleOS works on its next ABI; it never blocks a release.
 name: test
 
 on:
@@ -13,15 +19,21 @@ on:
 
 jobs:
   linux:
+    name: linux (BooleOS ${{ matrix.booleos }})
     runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.booleos == 'nightly' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        booleos: [stable, nightly]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check out BooleOS (nightly)
+      - name: Check out BooleOS (${{ matrix.booleos }})
         uses: actions/checkout@v4
         with:
           repository: BooleSystems/BooleOS
-          ref: nightly
+          ref: ${{ matrix.booleos }}
           path: booleos
 
       - name: Install the 32-bit toolchain

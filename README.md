@@ -11,15 +11,20 @@ planned for after BooleOS 1.0.
 
 ## Status
 
-Balun 0.1.0 implements the BooleOS 0.28 system call ABI (BooleOS
-`0.28.0-nightly`). Text-mode programs work: `hello`, `init`, `cat`,
-`forktest` and the shell (`ls`, `cd`, `mkdir`, `cat`, `run`, `ps`, pipes,
-background programs). The BooleOS selftest passes 36 of its 41 checks; the
-other 5 need PCI devices or the `pageref` call (see Differences).
+Balun 0.1.1 implements every system call of the BooleOS 0.28 ABI and is
+tested against BooleOS 0.28.0. Text-mode programs work: `hello`, `init`,
+`cat`, `forktest` and the shell (`ls`, `cd`, `mkdir`, `cat`, `run`, `ps`,
+`lspci`, pipes, background programs). The BooleOS selftest passes all 41 of
+its checks.
 
-| Balun | BooleOS ABI | Tested against        |
-|-------|-------------|-----------------------|
-| 0.1.0 | 0.28        | BooleOS 0.28.0-nightly |
+| Balun | BooleOS ABI | Tested against          |
+|-------|-------------|-------------------------|
+| 0.1.0 | 0.28        | BooleOS 0.28.0-nightly  |
+| 0.1.1 | 0.28        | BooleOS 0.28.0 (stable) |
+
+Each Balun release is tested against the latest BooleOS release (BooleOS's
+`stable` branch). BooleOS's `nightly` is only watched, as a warning of what
+the next release will change.
 
 Every BooleOS program built since 0.28 carries an ABI note. `balun --info
 PROGRAM` prints the ABI a program was built for. A program built for a newer
@@ -37,7 +42,7 @@ make
 ```
 
 To build the BooleOS user programs and run the tests, point `BOOLEOS` at a
-BooleOS checkout (the `nightly` branch):
+BooleOS checkout (its `stable` branch, the latest release):
 
 ```
 make guests BOOLEOS=../BooleOS
@@ -49,7 +54,13 @@ make test
 otherwise; nothing in the BooleOS tree changes. `tools/check-abi.sh
 ../BooleOS` compares Balun's copy of the system call numbers and the ABI
 version with BooleOS. CI (`.github/workflows/test.yml`) does all of this on
-every push and once a day against BooleOS nightly.
+every push and once a day, twice:
+
+- against BooleOS `stable`: this job has to pass, and a Balun version is
+  released only when it does;
+- against BooleOS `nightly`: an early warning. It can fail while BooleOS
+  works on a new ABI (a new system call, a new ABI version) and never blocks
+  a Balun release; it says what the next Balun version will have to add.
 
 ## Using it
 
@@ -68,6 +79,7 @@ the one argument string the program reads with `nos_getarg()`.
 | `--ramfs PATH` | the ramfs: a `ramfs.img` (as BooleOS builds it) or a directory of files |
 | `--timeout SECS` | end the session after SECS seconds |
 | `--lenient` | an unsupported call returns -1 instead of stopping the program |
+| `--deny NUM` | treats system call NUM as unsupported, to see whether a program needs it (can be repeated) |
 | `--ansi`, `--no-ansi` | colours and cursor moves (default: on when stdout is a terminal) |
 | `--echo`, `--no-echo` | echo what the program reads (default: on when stdin is a terminal) |
 | `-v`, `--verbose` | the BooleOS serial log on stderr |
@@ -87,7 +99,7 @@ Exit codes: the first program's own exit code, or
 | Code | Meaning |
 |------|---------|
 | 124 | `--timeout` ran out |
-| 125 | the program made a system call Balun does not support (the message names the call number) |
+| 125 | the program made a system call Balun does not support, or one given to `--deny` (the message names the call number). Today Balun supports every call of its ABI, so this comes from a newer program or `--deny` |
 | 126 | the program could not be loaded (bad ELF, newer ABI) |
 | 127 | the program was not found |
 | 128+N | the program crashed (139 for a page fault) |
@@ -98,11 +110,17 @@ a forked child) gets 2 seconds to finish and is then stopped.
 
 ## Differences from BooleOS
 
-- No `pageref` (copy-on-write reference counts): Linux does copy-on-write
-  itself and does not expose the counts. The call stops the program with
-  exit code 125, or returns -1 with `--lenient`.
-- No PCI, USB, network or framebuffer devices; the GUI (Raster) does not
-  run yet.
+- `pageref` answers what BooleOS would: Balun counts, for every guest
+  page, how many processes share it after `fork()`, and the first write to
+  a shared page gives the writer its own copy (Linux does the copying).
+  One difference: a `read` into a buffer gives the reader its own copy of
+  the whole buffer at once, where BooleOS copies only the pages it writes.
+- PCI shows the bus of the machine BooleOS is tested on (QEMU's default
+  `pc` machine: 440FX host bridge, PIIX3 ISA and IDE, PIIX4 ACPI, VGA),
+  without the network card and without BARs. The devices are only names:
+  nothing can be done with them.
+- No USB, network or framebuffer devices; the GUI (Raster) does not run
+  yet.
 - `meminfo` and the `ps` columns RUNS and ESP are approximations: the
   numbers BooleOS gets from its own memory manager and scheduler do not
   exist on Linux.
@@ -119,6 +137,7 @@ src/core/         BooleOS itself, the same on every host
   abi.h           system call numbers, limits, the ABI note
   elf.c           checking a program the way the BooleOS kernel does
   guest.c         a program's memory, start and end
+  pages.c         copy-on-write accounting, for pageref
   sys.c           the system calls and what each one does in BooleOS
   fs.c            the ramfs and the FAT16 rules (8.3 names, busy files)
   console.c       the VGA console and the keyboard on a terminal

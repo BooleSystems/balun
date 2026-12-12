@@ -61,6 +61,10 @@ static const char *fault_name(int sig, siginfo_t *si) {
 }
 
 static void on_fault(int sig, siginfo_t *si, void *ctx) {
+    /* a write to a page fork() shared: the core's copy-on-write accounting */
+    if (sig == SIGSEGV && si->si_code == SEGV_ACCERR &&
+        core_guest_write_fault((uint32_t)(uintptr_t)si->si_addr))
+        return;
     ucontext_t *uc = ctx;
     uint32_t eip = (uint32_t)uc->uc_mcontext.gregs[REG_EIP];
     if (eip >= GUEST_TRAP_TOP) {          /* Balun's own code: a bug in Balun */

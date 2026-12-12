@@ -4,9 +4,11 @@
  * Each call follows what kernel/syscall.c does in BooleOS 0.28: the same
  * argument checks, the same return values, the same text on the console.
  * Where Linux has no counterpart (PCI, USB, network, framebuffer) the call
- * answers like a BooleOS machine without that hardware does. A call Balun
- * cannot answer truthfully at all (SYS_PAGEREF) is "unsupported": Balun
- * says which call it was and stops, unless --lenient is given.
+ * answers like a BooleOS machine without that hardware does (PCI answers
+ * like QEMU's machine, see below). A call Balun cannot answer is
+ * "unsupported": Balun says which call it was and stops, unless --lenient
+ * is given. Today every BooleOS 0.28 call is answered; --deny marks a call
+ * unsupported on purpose, to see whether a program needs it.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,7 +58,7 @@ static void set_waiting(int on) {
 }
 
 static int put_u32(uint32_t uaddr, uint32_t v) {
-    if (!guest_ptr_valid(uaddr, 4)) return -1;
+    if (pages_prepare_write(uaddr, 4) < 0) return -1;
     memcpy((void *)(uintptr_t)uaddr, &v, 4);
     return 0;
 }
@@ -95,7 +97,7 @@ static uint32_t sys_write(uint32_t fd, uint32_t buf, uint32_t len) {
 
 static uint32_t sys_read(uint32_t fd, uint32_t buf, uint32_t len) {
     if (!buf || len == 0) return ERR;
-    if (!guest_ptr_valid(buf, len)) return ERR;
+    if (pages_prepare_write(buf, len) < 0) return ERR;
     if (fd == 0 && g_self.stdin_redirect >= 0)
         fd = (uint32_t)g_self.stdin_redirect;
     if (fd >= FD_BASE) {
@@ -195,7 +197,7 @@ static uint32_t sys_kill(uint32_t pid) {
         host_sleep_ms(1);
     }
     ptab_lock();
-    if (e->used && e->host_pid == host) memset(e, 0, sizeof(*e));
+    if (e->used && e->host_pid == host) ptab_clear(e);
     ptab_unlock();
     return 0;
 }
@@ -214,10 +216,13 @@ static uint32_t sys_fork(void) {
     if (child) { proc_ent_t *me = ptab_self(); child->pages = me ? me->pages : 0; }
     if (!child) return ERR;
     uint32_t pid = child->pid;
+    int slot = (int)(child - g_ptab->p);
+    if (pages_fork(slot) < 0) { ptab_release(child); return ERR; }
     host_pid_t h = host_fork();
     if (h < 0) { ptab_release(child); return ERR; }
     if (h == 0) {
         child->host_pid = host_self();
+        pages_set_slot(slot);
         fs_register_open();
         return 0;
     }
@@ -303,6 +308,7 @@ static uint32_t do_exec(const char *name, int stdin_src, int stdout_src) {
 
     /* the child: a new BooleOS process, not a copy of the caller */
     e->host_pid = host_self();
+    pages_set_slot((int)(e - g_ptab->p));   /* before the old program's memory goes */
     g_exec_jump = 1;
     snprintf(g_self.name, sizeof(g_self.name), "%s", name);
     g_self.stdin_redirect = g_self.stdout_redirect = -1;
@@ -361,11 +367,11 @@ static uint32_t sys_getarg(uint32_t ubuf, uint32_t len) {
     if (!ubuf || len == 0) return ERR;
     uint32_t n = 0;
     while (n < len - 1 && g_ptab->exec_arg[n]) {
-        if (!guest_ptr_valid(ubuf + n, 1)) return ERR;
+        if (pages_prepare_write(ubuf + n, 1) < 0) return ERR;
         *(char *)(uintptr_t)(ubuf + n) = g_ptab->exec_arg[n];
         n++;
     }
-    if (guest_ptr_valid(ubuf + n, 1)) *(char *)(uintptr_t)(ubuf + n) = '\0';
+    if (pages_prepare_write(ubuf + n, 1) == 0) *(char *)(uintptr_t)(ubuf + n) = '\0';
     return n;
 }
 
@@ -423,12 +429,13 @@ static uint32_t sys_getcwd(uint32_t ubuf, uint32_t len) {
     if (!guest_ptr_valid(ubuf, len)) return ERR;
     uint32_t n = (uint32_t)strlen(g_cwd);
     if (n + 1 > len) return ERR;
+    if (pages_prepare_write(ubuf, n + 1) < 0) return ERR;
     memcpy((void *)(uintptr_t)ubuf, g_cwd, n + 1);
     return n;
 }
 
 static uint32_t sys_pipe(uint32_t ufds) {
-    if (!guest_ptr_valid(ufds, 8)) return ERR;
+    if (pages_prepare_write(ufds, 8) < 0) return ERR;
     int fds[2];
     if (fs_pipe(fds) < 0) return ERR;
     int32_t out[2] = { fds[0], fds[1] };
@@ -438,7 +445,7 @@ static uint32_t sys_pipe(uint32_t ufds) {
 
 /* ── input ────────────────────────────────────────────────────── */
 static uint32_t sys_input_event(uint32_t uev, uint32_t flags) {
-    if (!guest_ptr_valid(uev, sizeof(input_event_t))) return ERR;
+    if (pages_prepare_write(uev, sizeof(input_event_t)) < 0) return ERR;
     if (flags & ~(uint32_t)(INPUT_EV_BLOCK | INPUT_EV_FLUSH)) return ERR;
     if (flags & INPUT_EV_FLUSH) con_flush_input();
     input_event_t ev;
@@ -454,10 +461,64 @@ static uint32_t sys_uptime(void) {
     return (uint32_t)((host_now_ns() - g_ptab->start_ns) / 10000000ull);   /* 100 Hz, like the PIT */
 }
 
+/* ── PCI ──────────────────────────────────────────────────────── */
+/* Balun has no hardware, so it shows the PCI bus of the machine BooleOS is
+   tested on (`make run`: QEMU's default "pc" machine), without the network
+   card, since Balun has no network either (ping fails). Programs that look
+   for these devices (the selftest looks for the 440FX host bridge) behave
+   as under QEMU; nothing can be done with them. */
+typedef struct {
+    uint8_t  bus, dev, fn;
+    uint16_t vendor, device;
+    uint8_t  cls, sub, progif, htype;
+} pci_dev_t;
+
+static const pci_dev_t g_pci[] = {
+    { 0, 0, 0, 0x8086, 0x1237, 0x06, 0x00, 0x00, 0x00 },   /* 440FX host bridge */
+    { 0, 1, 0, 0x8086, 0x7000, 0x06, 0x01, 0x00, 0x80 },   /* PIIX3 ISA bridge */
+    { 0, 1, 1, 0x8086, 0x7010, 0x01, 0x01, 0x80, 0x00 },   /* PIIX3 IDE */
+    { 0, 1, 3, 0x8086, 0x7113, 0x06, 0x80, 0x00, 0x00 },   /* PIIX4 ACPI */
+    { 0, 2, 0, 0x1234, 0x1111, 0x03, 0x00, 0x00, 0x00 },   /* standard VGA */
+};
+#define PCI_COUNT (sizeof(g_pci) / sizeof(g_pci[0]))
+
+static void put_hex_n(uint32_t v, int digits) {
+    static const char hex[] = "0123456789ABCDEF";
+    char b[9];
+    for (int i = digits - 1; i >= 0; i--) { b[i] = hex[v & 0xF]; v >>= 4; }
+    b[digits] = '\0';
+    con_puts(b);
+}
+
+/* pci_print_list() of kernel/drivers/pci.c, same layout */
+static uint32_t sys_pci_list(void) {
+    for (unsigned i = 0; i < PCI_COUNT; i++) {
+        const pci_dev_t *d = &g_pci[i];
+        con_puts("  ");
+        put_hex_n(d->bus, 2); con_puts(":");
+        put_hex_n(d->dev, 2); con_puts(".");
+        put_hex_n(d->fn, 1);
+        con_puts("  vendor="); put_hex_n(d->vendor, 4);
+        con_puts(" device=");  put_hex_n(d->device, 4);
+        con_puts(" class=");   put_hex_n(d->cls, 2); con_puts("/"); put_hex_n(d->sub, 2);
+        con_puts(" progif=");  put_hex_n(d->progif, 2);
+        con_puts(" htype=");   put_hex_n(d->htype, 2);
+        con_puts("\n");
+    }
+    return PCI_COUNT;
+}
+
+static uint32_t sys_pci_find(uint32_t vendor, uint32_t device) {
+    for (unsigned i = 0; i < PCI_COUNT; i++)
+        if (g_pci[i].vendor == (uint16_t)vendor && g_pci[i].device == (uint16_t)device) return 1;
+    return 0;
+}
+
 /* ── the dispatcher ───────────────────────────────────────────── */
 uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ctx) {
     proc_ent_t *me = ptab_self();
     if (me) me->runs++;
+    if (num < SYS_COUNT && (g_opts.deny >> num) & 1) return unsupported(num);
 
     uint32_t r;
     switch (num) {
@@ -484,7 +545,7 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
     case SYS_READDIR:      return sys_readdir(a);
     case SYS_WRITE_FILE:   return sys_write_file(a, b, c);
     case SYS_CREATE:       return sys_open_create(a, 1);
-    case SYS_PCI_LIST:     con_puts("  (no PCI devices found)\n"); return 0;
+    case SYS_PCI_LIST:     return sys_pci_list();
     case SYS_FORK:         return sys_fork();
     case SYS_CHDIR:
     case SYS_MKDIR:
@@ -495,14 +556,14 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
     case SYS_GETCWD:       return sys_getcwd(a, b);
     case SYS_REBOOT:
     case SYS_SHUTDOWN:     session_end(0);
-    case SYS_PCI_FIND:     return ERR;                  /* no PCI bus */
+    case SYS_PCI_FIND:     return sys_pci_find(a, b);
     case SYS_PING:         return ERR;                  /* no network card */
     case SYS_USB_LIST:     con_puts("no USB controller\n"); return ERR;
     case SYS_INPUT_EVENT:  return sys_input_event(a, b);
     case SYS_FB_INFO:
     case SYS_FB_TAKE:
     case SYS_FB_BLIT:      return ERR;                  /* text console only */
-    case SYS_PAGEREF:      return unsupported(num);
+    case SYS_PAGEREF:      return pages_refcount(a);
     default:
         /* like the kernel: -1, and a line in the serial log only */
         serial_log("[SYSCALL] unknown number: %u (pid %u)\n", num, my_pid());

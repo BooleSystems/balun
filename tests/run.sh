@@ -108,21 +108,34 @@ run linger 0 "run spintest\nexit\n" -- --ramfs "$G/ramfs.img" "$G/shell.elf" &&
     has linger "the first program ended; stopped 1 program(s) still running" && ok linger
 
 # ── the BooleOS selftest ────────────────────────────────────────
-# What Balun cannot do: PCI (no devices) and pageref (copy-on-write is the
-# host's business). Every other check must pass.
+# Every check must pass, with no unsupported call along the way (no
+# --lenient).
 D=$(new_disk)
-if run selftest 0 "" -- --lenient --disk "$D" --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
+if run selftest 0 "" -- --disk "$D" --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
     has selftest "Selftest:"; then
-    unexpected=$(grep '^\[FAIL\]' "$LAST_OUT" | grep -v -e 'PCI' -e 'copy-on-write' -e 'concurrent console writers' || true)
-    if [ -n "$unexpected" ]; then bad selftest "unexpected failures: $unexpected"
+    failures=$(grep '^\[FAIL\]' "$LAST_OUT" || true)
+    if [ -n "$failures" ]; then bad selftest "failures: $failures"
+    elif ! grep -qE 'Selftest: ([0-9]+)/\1 passed' "$LAST_OUT"; then bad selftest "$(grep 'Selftest:' "$LAST_OUT")"
     else ok selftest; grep 'Selftest:' "$LAST_OUT" | sed 's/^/      /'; fi
 fi
 
+# ── copy-on-write and PCI ───────────────────────────────────────
+run cowcall 0 "" -- "$G/cowcall.elf" &&
+    has cowcall "parent before: refcount 2" "child: refcount 2 then 1, read 'Z'" \
+        "parent after: refcount 1, 'A' 'A'" && ok cowcall
+
+run pci 0 "lspci\nexit\n" -- --ramfs "$G/ramfs.img" "$G/shell.elf" &&
+    has pci "00:00.0  vendor=8086 device=1237 class=06/00" "00:02.0  vendor=1234 device=1111 class=03/00" &&
+    ok pci
+
 # ── errors ──────────────────────────────────────────────────────
-run unsupported 125 "" -- "$G/unsupported.elf" &&
+run unsupported 125 "" -- --deny 34 "$G/unsupported.elf" &&
     has unsupported "made system call 34 (pageref), which Balun does not support" && ok unsupported
 
-run lenient 0 "" -- --lenient "$G/hello.elf" && ok lenient
+run lenient 0 "" -- --lenient --deny 34 "$G/unsupported.elf" &&
+    has lenient "returned -1 (--lenient)" "unsupported: pageref returned -1" && ok lenient
+
+run pageref 0 "" -- "$G/unsupported.elf" && has pageref "unsupported: pageref returned 1" && ok pageref
 
 run unknown 3 "" -- "$G/unknown.elf" &&
     has unknown "unknown: call 200 returned -1" && ok unknown

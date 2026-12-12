@@ -43,7 +43,7 @@ int ptab_alive(proc_ent_t *e) {
 static void sweep(void) {
     for (int i = 0; i < PROCESS_MAX; i++)
         if (g_ptab->p[i].used && g_ptab->p[i].host_pid && !host_alive(g_ptab->p[i].host_pid))
-            memset(&g_ptab->p[i], 0, sizeof(g_ptab->p[i]));
+            ptab_clear(&g_ptab->p[i]);
 }
 
 proc_ent_t *ptab_self(void) {
@@ -77,10 +77,15 @@ proc_ent_t *ptab_reserve(const char *name) {
     return e;
 }
 
+void ptab_clear(proc_ent_t *e) {
+    pages_drop_slot((int)(e - g_ptab->p));
+    memset(e, 0, sizeof(*e));
+}
+
 void ptab_release(proc_ent_t *e) {
     if (!e) return;
     ptab_lock();
-    memset(e, 0, sizeof(*e));
+    ptab_clear(e);
     ptab_unlock();
 }
 

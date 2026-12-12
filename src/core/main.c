@@ -29,6 +29,8 @@ static void usage(FILE *f) {
         "  --ramfs PATH      the ramfs: a ramfs.img, or a directory of files\n"
         "  --timeout SECS    end the session after SECS seconds (exit code 124)\n"
         "  --lenient         an unsupported call returns -1 instead of stopping\n"
+        "  --deny NUM        treat system call NUM as unsupported (to see whether a\n"
+        "                    program needs it); may be given more than once\n"
         "  --ansi, --no-ansi colours and cursor moves on/off (default: on if stdout\n"
         "                    is a terminal)\n"
         "  --echo, --no-echo echo what the program reads from the keyboard (default:\n"
@@ -97,6 +99,7 @@ typedef struct {
 static void first_guest(void *arg) {
     first_t *f = arg;
     f->ent->host_pid = host_self();
+    pages_set_slot((int)(f->ent - g_ptab->p));
     snprintf(g_self.name, sizeof(g_self.name), "%s", f->name);
     g_self.stdin_redirect = g_self.stdout_redirect = -1;
     fs_register_open();
@@ -128,6 +131,12 @@ int main(int argc, char **argv) {
         else if (strcmp(a, "--ramfs") == 0 && i + 1 < argc) g_opts.ramfs = argv[++i];
         else if (strcmp(a, "--timeout") == 0 && i + 1 < argc) timeout = (unsigned)strtoul(argv[++i], NULL, 10);
         else if (strcmp(a, "--lenient") == 0) g_opts.lenient = 1;
+        else if (strcmp(a, "--deny") == 0 && i + 1 < argc) {
+            char *end;
+            unsigned long n = strtoul(argv[++i], &end, 10);
+            if (*end || n >= SYS_COUNT) { balun_err("--deny: not a system call number: %s\n", argv[i]); return 2; }
+            g_opts.deny |= 1ull << n;
+        }
         else if (strcmp(a, "--ansi") == 0) g_opts.ansi = 1;
         else if (strcmp(a, "--no-ansi") == 0) g_opts.ansi = 0;
         else if (strcmp(a, "--echo") == 0) g_opts.echo = 1;
@@ -145,6 +154,7 @@ int main(int argc, char **argv) {
     if (info) return show_info(prog);
 
     ptab_init();
+    pages_init();
     fs_init();
     snprintf(g_ptab->exec_arg, sizeof(g_ptab->exec_arg), "%s", arg ? arg : "");
 

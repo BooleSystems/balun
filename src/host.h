@@ -32,6 +32,9 @@ void     host_yield(void);                     /* give the CPU to another proces
    (Linux: mmap MAP_FIXED_NOREPLACE. Windows: VirtualAlloc at addr.) */
 int   host_map_fixed(uint32_t addr, uint32_t len);
 void  host_unmap(uint32_t addr, uint32_t len);
+/* Makes guest pages read-only (writable 0) or writable again; a write to a
+   read-only page calls core_guest_write_fault(). 0 ok, -1 on failure. */
+int   host_protect(uint32_t addr, uint32_t len, int writable);
 /* Memory every guest process of the session sees, for the process table.
    (Linux: a MAP_SHARED mapping inherited over fork. Windows: a named file
    mapping each process opens.) */
@@ -83,6 +86,10 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
    is the exit code the session should end with. Does not return. */
 void  core_guest_fault(const char *what, uint32_t eip, uint32_t addr, int code)
       __attribute__((noreturn));
+/* A write hit a page made read-only with host_protect(): 1 if the core
+   made it writable again (the write is retried), 0 if it is a real fault.
+   Called from the host's fault handler, also for writes by host code. */
+int   core_guest_write_fault(uint32_t addr);
 
 /* ── files and directories ────────────────────────────────────── */
 /* An open file or pipe end. -1 is "none". */

@@ -9,7 +9,7 @@
 #include "abi.h"
 #include "../host.h"
 
-#define BALUN_VERSION "0.1.0"
+#define BALUN_VERSION "0.1.1"
 
 /* Exit codes of the balun command itself (not of the guest). */
 #define BALUN_EXIT_UNSUPPORTED 125  /* the guest made a call Balun does not implement */
@@ -23,6 +23,7 @@ typedef struct {
     const char *ramfs;       /* ramfs: a ramfs.img file or a directory; NULL = none */
     int  verbose;            /* the serial log (and Balun's notes) on stderr */
     int  lenient;            /* an unsupported call returns -1 instead of stopping */
+    uint64_t deny;           /* --deny: calls treated as unsupported (bit = number) */
     int  ansi;               /* console escapes: 1 on, 0 off */
     int  echo;               /* echo typed input: 1 on, 0 off (default: on if stdin is a terminal) */
 } balun_opts_t;
@@ -60,6 +61,19 @@ int  guest_ptr_valid(uint32_t addr, uint32_t len);
    kernel's copy_user_str(). -1 if a byte is not mapped. */
 int  guest_str(uint32_t addr, char *buf, uint32_t max);
 
+/* ── copy-on-write accounting (pages.c) ───────────────────────── */
+void pages_init(void);                       /* in the supervisor, before the first guest */
+void pages_set_slot(int slot);               /* this process's process-table slot */
+void pages_loaded(uint32_t start, uint32_t end);   /* fresh pages mapped: one frame each */
+void pages_unloaded(void);                   /* this process's program is going away */
+void pages_drop_slot(int slot);              /* a process is gone: its frames lose a holder */
+int  pages_fork(int child_slot);             /* before host_fork(): share every frame */
+/* Before the host writes into guest memory for a call (read, getcwd ...):
+   checks the range like guest_ptr_valid() and gives this process its own
+   copy of any page still shared by fork(). 0 ok, -1 not valid. */
+int  pages_prepare_write(uint32_t addr, uint32_t len);
+uint32_t pages_refcount(uint32_t addr);      /* pageref(): holders, or -1 */
+
 /* ── processes (proc.c) ───────────────────────────────────────── */
 typedef struct {
     int      used;
@@ -96,6 +110,8 @@ int       ptab_alive(proc_ent_t *e);
    full table fails the call cleanly. Returns the entry, or NULL. */
 proc_ent_t *ptab_reserve(const char *name);
 void      ptab_release(proc_ent_t *e);
+/* Frees an entry (its frames too); called with the lock held. */
+void      ptab_clear(proc_ent_t *e);
 int       ptab_count(void);
 /* Ends the whole session (shutdown, reboot, a crash): every guest is killed
    and balun exits with code. Does not return. */
