@@ -1,5 +1,5 @@
 {
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Run BooleOS programs on Windows",
     "homepage": "https://github.com/BooleSystems/balun",
     "license": "GPL-3.0-or-later",
@@ -7,12 +7,12 @@
     "architecture": {
         "64bit": {
             "url": [
-                "https://github.com/BooleSystems/balun/releases/download/v0.3.0/balun.exe",
-                "https://github.com/BooleSystems/balun/releases/download/v0.3.0/balun-gui.exe"
+                "https://github.com/BooleSystems/balun/releases/download/v0.4.0/balun.exe",
+                "https://github.com/BooleSystems/balun/releases/download/v0.4.0/balun-gui.exe"
             ],
             "hash": [
-                "06e706d1934e53ffd92da1c44035748f1694898be41068827bd45bf9c0c6f514",
-                "7d0756d985620fbc00018d61f6ff4542fe374efca687d39e34bbe9eec99770db"
+                "ba78387fdac4168a64f22ce85e554ee996465b86f46c27e4b4aaef7d3279f4fb",
+                "9715e51f07cb34a50c101afcbc9d53ed912d572b496eb424aa1a95fa6adf2d29"
             ]
         }
     },

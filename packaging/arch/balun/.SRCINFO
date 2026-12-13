@@ -15,6 +15,6 @@ pkgbase = balun
 	options = !lto
 	options = !debug
 	source = balun-0.4.0.tar.gz::https://github.com/BooleSystems/balun/archive/v0.4.0.tar.gz
-	sha256sums = 9115a0bec0d61a3489571b5a32f321ea07add38c94a436404d89dc5466bb7eb9
+	sha256sums = e9e9dfd246a971d05285f0dbb0cfd24b3c9dd8b900d5b9a011eb2692bf650df6
 
 pkgname = balun

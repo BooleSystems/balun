@@ -14,7 +14,7 @@ pkgbase = balun-bin
 	options = !debug
 	source = balun-0.4.0::https://github.com/BooleSystems/balun/releases/download/v0.4.0/balun-0.4.0-linux-i686
 	source = balun-gui-0.4.0::https://github.com/BooleSystems/balun/releases/download/v0.4.0/balun-gui-0.4.0-linux-x86_64
-	sha256sums = 28a76fbec54a23fd79b205a58b03e20e6019c4ac799fd68e48ab5a7d736e0ad5
+	sha256sums = e5d67e42af4baec98163ead6d324063c29d93d516802dc31b98e41f8e5cd7cf7
 	sha256sums = 5e3cd016285ea80840c7260fffc6a4362fb697f9af62a4601a10ab796d26f2fc
 
 pkgname = balun-bin
