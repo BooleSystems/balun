@@ -7,6 +7,8 @@
 #   balun_X.Y.Z-1_amd64.deb                                Debian, Ubuntu
 #   balun-X.Y.Z-1.fcNN.x86_64.rpm                          Fedora
 #   balun-X.Y.Z-1-x86_64.pkg.tar.zst                       Arch (pacman -U)
+#   balun-guests-A.B.C.zip      the BooleOS A.B.C programs (Raster, the shell,
+#                               ...) and ramfs.img, ready to run with Balun
 #   balun.exe, balun-gui.exe, balun-X.Y.Z-windows.zip      Windows
 #
 # Files already in the release are kept (a zip is made from the release's
@@ -177,8 +179,51 @@ jobs:
           name: arch
           path: out
 
+  # The BooleOS programs this Balun was tested against, built from that
+  # BooleOS release (ABI 0.N is BooleOS v0.N.0 before 1.0; otherwise
+  # BooleOS's latest release), so nobody needs a toolchain to try Raster
+  guests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          path: src
+      - name: Check out the packaging (this branch)
+        uses: actions/checkout@v4
+        with:
+          path: pk
+      - id: boo
+        name: Find the BooleOS release
+        run: |
+          maj=$(sed -n 's/^#define BALUN_ABI_MAJOR *\([0-9]*\).*/\1/p' src/src/core/abi.h)
+          min=$(sed -n 's/^#define BALUN_ABI_MINOR *\([0-9]*\).*/\1/p' src/src/core/abi.h)
+          t=v$maj.$min.0
+          if ! git ls-remote --exit-code https://github.com/BooleSystems/BooleOS.git "refs/tags/$t" >/dev/null; then
+            t=$(gh api repos/BooleSystems/BooleOS/releases/latest --jq .tag_name)
+          fi
+          echo "BooleOS $t"
+          echo "tag=$t" >> "$GITHUB_OUTPUT"
+      - name: Check out BooleOS
+        uses: actions/checkout@v4
+        with:
+          repository: BooleSystems/BooleOS
+          ref: ${{ steps.boo.outputs.tag }}
+          path: booleos
+      - name: Build and pack the programs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib python3 zip
+          pk/tools/build-guests.sh booleos guests
+          pk/tools/guests-pack.sh booleos guests out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guests
+          path: out
+
   upload:
-    needs: [linux, rpm, windows, arch]
+    needs: [linux, rpm, windows, arch, guests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

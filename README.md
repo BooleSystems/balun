@@ -80,6 +80,21 @@ published.
 On Linux, `balun` and `balun-gui` have to sit in the same directory (balun
 looks for the window helper next to itself); every package does that.
 
+## Try Raster
+
+Each release also has `balun-guests-A.B.C.zip`: the programs of the
+BooleOS release Balun was tested against (Raster, the shell, `edit`, `cat`
+and the others) with the ramfs image they boot with, so nothing has to be
+built. Unzip it and, from its directory:
+
+```
+balun --ramfs ramfs.img raster.elf
+```
+
+Raster, the BooleOS desktop, opens in a window. For the shell, with a
+directory standing in for the disk:
+`mkdir -p disk && balun --ramfs ramfs.img --disk disk shell.elf`.
+
 ## Building
 
 On Linux, Balun is a static, non-PIE 32-bit x86 program. On a 64-bit Debian

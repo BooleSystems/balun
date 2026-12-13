@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- Each release gets `balun-guests-A.B.C.zip`, the programs of the BooleOS
+  release Balun was tested against (Raster, the shell and the others) with
+  their `ramfs.img`, built from that BooleOS tag (`tools/guests-pack.sh`),
+  so Raster can be tried without a toolchain. README: "Try Raster".
+
 ### Changed
 
 - `CONTRIBUTING.md`: a release moves the `[Unreleased]` entries under their
