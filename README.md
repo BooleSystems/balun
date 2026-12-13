@@ -11,8 +11,8 @@ planned for after BooleOS 1.0.
 
 ## Status
 
-Balun 0.4.0 implements every system call of the BooleOS 0.32 ABI and is
-tested against BooleOS 0.32.0, on Linux and on Windows. Text-mode programs
+Balun 0.5.2 implements every system call of the BooleOS 0.32 ABI and is
+tested against BooleOS 0.33.0, on Linux and on Windows. Text-mode programs
 work: `hello`, `init`, `cat`, `forktest` and the shell (`ls`, `cd`, `mkdir`,
 `cat`, `run`, `ps`, `lspci`, pipes, background programs). So does Raster,
 the BooleOS desktop, in a window with the keyboard and the mouse. The
@@ -33,6 +33,9 @@ a mounted disk, and `install` says so; Balun never writes raw sectors.
 | 0.2.0 | 0.29        | BooleOS 0.29.0 (stable) |
 | 0.3.0 | 0.31        | BooleOS 0.31.0 (stable), Linux and Windows |
 | 0.4.0 | 0.32        | BooleOS 0.32.0 (stable), Linux and Windows |
+| 0.5.0 | 0.32        | BooleOS 0.32.0 (stable), Linux and Windows |
+| 0.5.1 | 0.32        | BooleOS 0.32.0 (stable), Linux and Windows |
+| 0.5.2 | 0.32        | BooleOS 0.33.0, Linux and Windows          |
 
 Each Balun release targets the latest BooleOS release (BooleOS's `stable`
 branch). On every new BooleOS stable version Balun's CI runs against it, and

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The README's status section and version table stopped at 0.4.0; they now
+  go up to 0.5.2.
+
 ## [0.5.2] - the program's name on its window
 
 ### Changed
