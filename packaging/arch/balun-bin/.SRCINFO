@@ -18,9 +18,9 @@ pkgbase = balun-bin
 	source = balun-gui-0.5.2::https://github.com/BooleSystems/balun/releases/download/v0.5.2/balun-gui-0.5.2-linux-x86_64
 	source = balun-0.5.2.tar.gz::https://github.com/BooleSystems/balun/archive/v0.5.2.tar.gz
 	source = balun-guests-0.32.0.zip::https://github.com/BooleSystems/balun/releases/download/v0.5.2/balun-guests-0.32.0.zip
-	sha256sums = e5d67e42af4baec98163ead6d324063c29d93d516802dc31b98e41f8e5cd7cf7
-	sha256sums = 5e3cd016285ea80840c7260fffc6a4362fb697f9af62a4601a10ab796d26f2fc
-	sha256sums = SKIP
-	sha256sums = SKIP
+	sha256sums = bd52d83372a04516930560e03ad14f8e76adb600ea1c1992e58a7b322f0946de
+	sha256sums = 7f43159fb7488ba25c1bf23486d74b6cd6ba820cc2fa4151866acea73edef01b
+	sha256sums = 466111e41b71a2b9f63d7dab1463746ec39cfa432ad695ea34361145b3c1a469
+	sha256sums = 51ce9939c41ed8e518aad7c3c877421f3667446f8c2f3e6b6b4ea7f740da80cb
 
 pkgname = balun-bin
