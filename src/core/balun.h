@@ -9,7 +9,7 @@
 #include "abi.h"
 #include "../host.h"
 
-#define BALUN_VERSION "0.5.1"
+#define BALUN_VERSION "0.5.2"
 
 /* Exit codes of the balun command itself (not of the guest). */
 #define BALUN_EXIT_UNSUPPORTED 125  /* the guest made a call Balun does not implement */
@@ -212,7 +212,7 @@ void con_flush_input(void);
 /* ── the window (gui.c, the layout in gui.h) ──────────────────── */
 /* In the supervisor: start the window helper (--gui). -1 only when --gui on
    was asked for and no window can come. */
-int  gui_start(int mode);
+int  gui_start(int mode, const char *name);
 void gui_stop(void);                         /* the session is over */
 int  gui_active(void);                       /* a framebuffer exists */
 uint32_t gui_owner(void);                    /* pid with the screen, 0 = the console */

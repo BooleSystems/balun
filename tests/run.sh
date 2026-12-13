@@ -243,14 +243,15 @@ GUI_BIN="$(dirname "$BALUN")/balun-gui"
 # window_shape NAME MAX_W MAX_H: the window keeps the framebuffer's shape
 # (4:3, no black bars): it opens at 1024x768 or smaller to fit a MAX_W x
 # MAX_H screen, and after a resize to a size that is not 4:3 it goes back to
-# 4:3, the side that moved the most deciding the other. The host's cursor is
+# 4:3, the side that moved the most deciding the other. Its title is the
+# program (Raster) and its app id balun-raster. The host's cursor is
 # hidden over it (Raster draws its own).
 window_shape() {
     local name=$1 maxw=$2 maxh=$3 d="$WORK/$1" why
     mkdir -p "$d"
     # relative names: balun-gui.exe does not know MSYS2's /tmp
     pushd "$d" >/dev/null || return
-    BALUN_GUI_TEST="winsize:s1;cursor:c;size:1000,600;winsize:s2;size:1200,700;winsize:s3;key:esc"
+    BALUN_GUI_TEST="winsize:s1;cursor:c;title:t;size:1000,600;winsize:s2;size:1200,700;winsize:s3;key:esc"
     if run "$name" 0 "" -- --ramfs "$G/ramfs.img" "$G/raster.elf"; then
         if why=$(python3 - . "$maxw" "$maxh" <<'PY'
 import sys
@@ -278,7 +279,14 @@ except OSError as e:
     print(f"no cursor state: {e}"); sys.exit(1)
 if c != "hidden":
     print(f"the host's cursor is {c} over the window"); sys.exit(1)
-print(" ".join(f"{w}x{h}" for w, h in s))
+# the title is the program, the app id its desktop entry (balun-raster)
+try:
+    t = open(f"{d}/t").read().split("\n")
+except OSError as e:
+    print(f"no title: {e}"); sys.exit(1)
+if t[:2] != ["Raster", "balun-raster"]:
+    print(f"title and app id are {t[:2]}, not Raster and balun-raster"); sys.exit(1)
+print(" ".join(f"{w}x{h}" for w, h in s), "Raster", "balun-raster")
 PY
         ); then
             ok "$name"; echo "      $why"

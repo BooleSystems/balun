@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.5.2] - the program's name on its window
+
+### Changed
+
+- The window's title is the program that has the screen (Raster, Edit,
+  ...), not "BooleOS (Balun)", and it follows when another program takes
+  the screen.
+- The window's app id (Wayland) and WM_CLASS (X11) are balun-PROGRAM, so
+  the taskbar or dock shows the program's own entry, with its name and
+  icon, instead of balun-gui. The desktop entries say StartupWMClass to
+  match.
+- Tested against BooleOS 0.33.0 (its closing commit, before the tag): the
+  same ABI (0.32) and the same user programs as 0.32.0, so nothing new to
+  support; selftest 48/48. The programs Balun installs stay 0.32.0's.
+
 ## [0.5.1] - the host's cursor hidden over the window
 
 ### Fixed

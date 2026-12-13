@@ -10,3 +10,4 @@ Terminal=false
 Categories=System;Emulator;
 Keywords=BooleOS;Balun;Raster;
 StartupNotify=false
+StartupWMClass=balun-raster

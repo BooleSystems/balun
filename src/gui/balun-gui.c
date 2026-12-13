@@ -27,6 +27,7 @@
  *   winsize:FILE once the window has its final shape, write "W H" to FILE
  *   cursor:FILE  write "hidden" or "shown": the host's mouse cursor over
  *                the window
+ *   title:FILE   write the window's title and its app id (WM_CLASS)
  * The keys and the mouse go through the same SDL events a real window
  * gets. With SDL_VIDEODRIVER=dummy this runs with no display at all.
  */
@@ -359,6 +360,10 @@ static const char *script_step(Uint32 now, Uint32 last_change) {
     } else if (strncmp(step, "cursor:", 7) == 0) {
         FILE *f = fopen(step + 7, "w");
         if (f) { fputs(SDL_ShowCursor(SDL_QUERY) == SDL_DISABLE ? "hidden\n" : "shown\n", f); fclose(f); }
+    } else if (strncmp(step, "title:", 6) == 0) {
+        FILE *f = fopen(step + 6, "w");
+        const char *cls = SDL_getenv("SDL_VIDEO_WAYLAND_WMCLASS");
+        if (f) { fprintf(f, "%s\n%s\n", g_win ? SDL_GetWindowTitle(g_win) : "", cls ? cls : ""); fclose(f); }
     } else if (sscanf(step, "wait:%d", &x) == 1) {
         g_wait_until = now + (Uint32)x;
     } else if (step[0]) {
@@ -419,6 +424,38 @@ static int start_video(void) {
 }
 #endif
 
+/* A BooleOS program's name as the desktop sees it: "/apps/raster.elf"
+   gives "raster" (lower case, letters, digits, - and _ only). */
+static void prog_label(const volatile char *src, size_t n, char *out, size_t cap) {
+    char name[40];
+    size_t len = 0;
+    for (size_t i = 0; i < n && src[i] && len < sizeof(name) - 1; i++) name[len++] = src[i];
+    name[len] = '\0';
+    const char *base = name;
+    for (const char *c = name; *c; c++) if (*c == '/' || *c == '\\') base = c + 1;
+    size_t o = 0;
+    for (const char *c = base; *c && o < cap - 1; c++) {
+        char ch = *c;
+        if (ch == '.' && SDL_strcasecmp(c, ".elf") == 0) break;
+        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
+        if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_') out[o++] = ch;
+    }
+    out[o] = '\0';
+}
+
+/* The title is the program with the screen ("Raster", "Edit"), or the
+   session's first program before any has it. */
+static void set_title(void) {
+    char t[40];
+    gui_lock(g);
+    prog_label(g->owner_name, sizeof(g->owner_name), t, sizeof(t));
+    if (!t[0]) prog_label(g->app_name, sizeof(g->app_name), t, sizeof(t));
+    gui_unlock(g);
+    if (!t[0]) SDL_strlcpy(t, "BooleOS", sizeof(t));
+    if (t[0] >= 'a' && t[0] <= 'z') t[0] = (char)(t[0] - 'a' + 'A');
+    SDL_SetWindowTitle(g_win, t);
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--video-drivers") == 0) return list_drivers();
     if (argc != 3) {
@@ -438,6 +475,16 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    /* The app id (Wayland) and WM_CLASS (X11) are balun-PROGRAM, the name
+       of its desktop entry (desktop/balun-raster.desktop), so the taskbar
+       shows that entry's name and icon. SDL reads them when video starts. */
+    char label[24], app_id[40];
+    prog_label(g->app_name, sizeof(g->app_name), label, sizeof(label));
+    if (label[0]) {
+        SDL_snprintf(app_id, sizeof(app_id), "balun-%s", label);
+        SDL_setenv("SDL_VIDEO_WAYLAND_WMCLASS", app_id, 0);
+        SDL_setenv("SDL_VIDEO_X11_WMCLASS", app_id, 0);
+    }
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
     if (start_video() < 0) {
@@ -462,7 +509,7 @@ int main(int argc, char **argv) {
         if (owner && !win) {
             int ow, oh;
             opening_size(&ow, &oh);
-            win = SDL_CreateWindow("BooleOS (Balun)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            win = SDL_CreateWindow("BooleOS", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                    ow, oh, SDL_WINDOW_RESIZABLE);
             g_win = win;
             g_prev_w = ow;
@@ -483,6 +530,7 @@ int main(int argc, char **argv) {
                or there would be two. SDL hides it only inside its own
                window: elsewhere the desktop's cursor stays. */
             SDL_ShowCursor(SDL_DISABLE);
+            set_title();
             shown = 1;
             redraw = 1;
         } else if (owner && win && !shown) {
@@ -497,6 +545,7 @@ int main(int argc, char **argv) {
         if (g->owner_seq != seen_owner_seq) {   /* a new owner starts with its own pointer */
             seen_owner_seq = g->owner_seq;
             g_synced = 0;
+            if (owner && win) set_title();
             if (owner && win) {
                 int mx, my;
                 if (SDL_GetMouseFocus() == win) {

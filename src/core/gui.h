@@ -23,7 +23,7 @@
 #include <stdint.h>
 
 #define GUI_MAGIC    0x49554742u        /* "BGUI" */
-#define GUI_VERSION  1u
+#define GUI_VERSION  2u
 #define GUI_WIDTH    1024u              /* what GRUB sets up for BooleOS */
 #define GUI_HEIGHT   768u
 #define GUI_BPP      32u
@@ -56,7 +56,9 @@ typedef struct {
     volatile uint32_t helper_state;     /* GUI_HELPER_* */
     volatile uint32_t supervisor_pid;   /* the helper ends if this process is gone */
     char video_driver[16];              /* SDL's video driver, set by the helper when READY */
-    uint32_t reserved[15];              /* the header is 128 bytes */
+    char app_name[24];                  /* the session's first program: the window's app id */
+    char owner_name[32];                /* the program with the screen: the window's title */
+    uint32_t reserved[1];               /* the header is 128 bytes */
     gui_event_t ev[GUI_RING];
     uint32_t pixels[GUI_WIDTH * GUI_HEIGHT];   /* 0x00RRGGBB */
 } gui_shared_t;

@@ -9,3 +9,4 @@ Icon=balun-edit
 Terminal=true
 Categories=Utility;TextEditor;
 Keywords=BooleOS;Balun;edit;editor;
+StartupWMClass=balun-edit

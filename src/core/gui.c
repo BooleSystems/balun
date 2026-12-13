@@ -13,6 +13,8 @@
  * What a program writes to the console while it has the screen goes to
  * the serial log only, as on BooleOS.
  */
+#include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 #include "balun.h"
 #include "gui.h"
@@ -23,8 +25,9 @@ static gui_shared_t *g_gui;     /* NULL: text mode */
 
 _Static_assert(sizeof(gui_event_t) == sizeof(input_event_t), "gui_event_t is input_event_t");
 _Static_assert(sizeof(fb_info_t) == 16 && sizeof(fb_rect_t) == 24, "kernel/fb_info.h sizes");
+_Static_assert(offsetof(gui_shared_t, ev) == 128, "the shared header is 128 bytes");
 
-int gui_start(int mode) {
+int gui_start(int mode, const char *name) {
     if (mode == GUI_OFF) return 0;
     const char *why = NULL;
     gui_shared_t *g = host_gui_open(sizeof(gui_shared_t), mode == GUI_ON, &why);
@@ -40,6 +43,7 @@ int gui_start(int mode) {
     g->width = GUI_WIDTH;
     g->height = GUI_HEIGHT;
     g->supervisor_pid = (uint32_t)host_self();
+    snprintf(g->app_name, sizeof(g->app_name), "%s", name ? name : "");
     __atomic_store_n(&g->magic, GUI_MAGIC, __ATOMIC_RELEASE);
     /* the helper says whether SDL started, so fb_info never offers a
        screen nobody will show */
@@ -131,7 +135,11 @@ uint32_t gui_fb_take(uint32_t on) {
     drop_dead_owner();
     if (on) {
         if (g_gui->owner_pid && g_gui->owner_pid != me) r = E(EBUSY);
-        else if (g_gui->owner_pid != me) { g_gui->owner_pid = me; g_gui->owner_seq++; }
+        else if (g_gui->owner_pid != me) {
+            snprintf(g_gui->owner_name, sizeof(g_gui->owner_name), "%s", g_self.name);
+            g_gui->owner_pid = me;
+            g_gui->owner_seq++;
+        }
     } else {
         if (g_gui->owner_pid != me) r = E(EPERM);
         else { g_gui->owner_pid = 0; g_gui->owner_seq++; }

@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
 
 PackageIdentifier: BooleSystems.Balun
-PackageVersion: 0.5.1
+PackageVersion: 0.5.2
 PackageLocale: en-US
 Publisher: BooleSystems
 PublisherUrl: https://github.com/BooleSystems
@@ -15,6 +15,6 @@ Moniker: balun
 Tags:
 - booleos
 - emulator
-ReleaseNotesUrl: https://github.com/BooleSystems/balun/releases/tag/v0.5.1
+ReleaseNotesUrl: https://github.com/BooleSystems/balun/releases/tag/v0.5.2
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0

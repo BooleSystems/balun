@@ -213,7 +213,7 @@ int main(int argc, char **argv) {
 
     /* the window helper, before the session: it must not be one of the
        session's processes (host.h, host_gui_open) */
-    if (gui_start(g_opts.gui) < 0) return BALUN_EXIT_LOAD;
+    if (gui_start(g_opts.gui, name) < 0) return BALUN_EXIT_LOAD;
 
     fflush(stdout);
     con_init();

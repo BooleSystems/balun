@@ -9,3 +9,4 @@ Icon=balun-shell
 Terminal=true
 Categories=System;Emulator;
 Keywords=BooleOS;Balun;shell;terminal;
+StartupWMClass=balun-shell
