@@ -19,7 +19,7 @@ pkgbase = balun
 	options = !debug
 	source = balun-0.5.1.tar.gz::https://github.com/BooleSystems/balun/archive/v0.5.1.tar.gz
 	source = BooleOS-0.32.0.tar.gz::https://github.com/BooleSystems/BooleOS/archive/v0.32.0.tar.gz
-	sha256sums = e9e9dfd246a971d05285f0dbb0cfd24b3c9dd8b900d5b9a011eb2692bf650df6
+	sha256sums = d96c0eb1d4a1d04d191e93302f37cf739b09964ac01321b42aa241955d229ce4
 	sha256sums = 667e0e14c9696802c8b7e713c75a0112b44dedf01e304b1785fc9a4e24c2ff4c
 
 pkgname = balun

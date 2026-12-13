@@ -24,10 +24,10 @@ source=("balun-$pkgver::$url/releases/download/v$pkgver/balun-$pkgver-linux-i686
         "$_pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz"
         "balun-guests-$_booleos.zip::$url/releases/download/v$pkgver/balun-guests-$_booleos.zip")
 noextract=("balun-$pkgver" "balun-gui-$pkgver")
-sha256sums=('e5d67e42af4baec98163ead6d324063c29d93d516802dc31b98e41f8e5cd7cf7'
-            '5e3cd016285ea80840c7260fffc6a4362fb697f9af62a4601a10ab796d26f2fc'
-            'SKIP'
-            'SKIP')
+sha256sums=('53b30923b7b626135b2ffcfe733471fcb77946ec5b9d78d9d4f7b42509448bbf'
+            '470cb24e45b886578e7cf2e3f9779781914f54e13a12d7d9f51c03e123628a09'
+            'd96c0eb1d4a1d04d191e93302f37cf739b09964ac01321b42aa241955d229ce4'
+            '41e4f54a0cd6d86d40f7340100dbc12add877ac3605503bcb9bc3a4f2c162d9b')
 
 package() {
   install -Dm755 "balun-$pkgver" "$pkgdir/usr/bin/balun"

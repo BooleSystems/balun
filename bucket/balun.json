@@ -1,30 +1,45 @@
 {
-    "version": "0.4.0",
+    "version": "0.5.1",
     "description": "Run BooleOS programs on Windows",
     "homepage": "https://github.com/BooleSystems/balun",
     "license": "GPL-3.0-or-later",
-    "notes": "balun-gui.exe opens the window for BooleOS programs that draw, such as Raster.",
+    "notes": [
+        "balun-gui.exe opens the window for BooleOS programs that draw, such as Raster.",
+        "Raster, the BooleOS shell and edit are in the Start menu (Scoop Apps); balun-app NAME runs them too.",
+        "What they save goes to %USERPROFILE%\\BooleOS."
+    ],
     "architecture": {
         "64bit": {
-            "url": [
-                "https://github.com/BooleSystems/balun/releases/download/v0.4.0/balun.exe",
-                "https://github.com/BooleSystems/balun/releases/download/v0.4.0/balun-gui.exe"
-            ],
-            "hash": [
-                "ba78387fdac4168a64f22ce85e554ee996465b86f46c27e4b4aaef7d3279f4fb",
-                "9715e51f07cb34a50c101afcbc9d53ed912d572b496eb424aa1a95fa6adf2d29"
-            ]
+            "url": "https://github.com/BooleSystems/balun/releases/download/v0.5.1/balun-0.5.1-windows.zip",
+            "hash": "ae4e43850c128bae14237e4d02558779cf31909505c743f7c407fbf06207b79a"
         }
     },
-    "bin": "balun.exe",
+    "bin": [
+        "balun.exe",
+        "balun-app.cmd"
+    ],
+    "shortcuts": [
+        [
+            "balun-app.cmd",
+            "Raster (BooleOS)",
+            "raster"
+        ],
+        [
+            "balun-app.cmd",
+            "BooleOS Shell",
+            "shell"
+        ],
+        [
+            "balun-app.cmd",
+            "BooleOS Edit",
+            "edit"
+        ]
+    ],
     "checkver": "github",
     "autoupdate": {
         "architecture": {
             "64bit": {
-                "url": [
-                    "https://github.com/BooleSystems/balun/releases/download/v$version/balun.exe",
-                    "https://github.com/BooleSystems/balun/releases/download/v$version/balun-gui.exe"
-                ]
+                "url": "https://github.com/BooleSystems/balun/releases/download/v$version/balun-$version-windows.zip"
             }
         }
     }

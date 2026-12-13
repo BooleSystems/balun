@@ -12,6 +12,6 @@ NestedInstallerFiles:
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/BooleSystems/balun/releases/download/v0.5.1/balun-0.5.1-windows.zip
-  InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+  InstallerSha256: AE4E43850C128BAE14237E4D02558779CF31909505C743F7C407FBF06207B79A
 ManifestType: installer
 ManifestVersion: 1.6.0
