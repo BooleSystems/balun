@@ -58,6 +58,12 @@ run() {
     return 0
 }
 
+# every selftest check passed, whatever their number (it grows with BooleOS)
+all_selftests() {
+    grep -qE 'Selftest: ([0-9]+)/\1 passed' "$LAST_OUT" ||
+        { bad "$1" "output lacks: Selftest: N/N passed"; return 1; }
+}
+
 # has NAME TEXT... : every TEXT is a line fragment of the last output
 has() {
     local name=$1
@@ -174,7 +180,7 @@ fi
 RUN_HOME="$WORK/home-default"
 mkdir -p "$RUN_HOME"
 if run default_disk 0 "" -- --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
-    has default_disk "balun: disk: " "/BooleOS" "Selftest: 48/48 passed"; then
+    has default_disk "balun: disk: " "/BooleOS" && all_selftests default_disk; then
     if [ -f "$RUN_HOME/BooleOS/README.TXT" ] &&
         run default_disk_again 0 "" -- "$G/cat.elf" readme.txt &&
         has default_disk_again "the BooleOS disk of Balun"; then ok default_disk
@@ -187,7 +193,7 @@ run balun_disk_env 0 "" -- "$G/cat.elf" readme.txt &&
 RUN_BALUN_DISK=
 # --temp-disk: a new empty disk, gone when the session ends
 if run temp_disk 0 "" -- --temp-disk --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
-    has temp_disk "(a temporary one, deleted at the end)" "Selftest: 48/48 passed"; then
+    has temp_disk "(a temporary one, deleted at the end)" && all_selftests temp_disk; then
     t=$(sed -n 's/^balun: disk: \(.*\) (a temporary one.*/\1/p' "$LAST_OUT" | tr -d '\r')
     if [ -z "$t" ]; then bad temp_disk "no folder in the disk line"
     elif [ -e "$t" ]; then bad temp_disk "$t is still there"
