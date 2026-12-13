@@ -125,6 +125,14 @@ int   host_file_read_at(host_file_t f, void *buf, uint32_t len, uint32_t off);  
 int   host_file_write_at(host_file_t f, const void *buf, uint32_t len, uint32_t off); /* bytes, -1 */
 int   host_file_truncate(host_file_t f, uint32_t size);
 int   host_mkdir(const char *path);
+/* The user's home folder (Linux: $HOME, Windows: %USERPROFILE%): 0 or -1. */
+int   host_home_dir(char *out, size_t cap);
+/* Makes a new, empty directory in the host's temporary folder and puts its
+   absolute path in out: 0 or -1. */
+int   host_temp_dir(char *out, size_t cap);
+/* Deletes path and everything in it. A link inside is deleted, never
+   followed. 0, or -1 if something stayed. */
+int   host_remove_tree(const char *path);
 int   host_rmdir(const char *path);
 int   host_unlink(const char *path);
 

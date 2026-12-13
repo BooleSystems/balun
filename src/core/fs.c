@@ -22,7 +22,9 @@
 gfd_t g_fds[FD_PER_PROC];
 char  g_cwd[GETCWD_MAX] = "/";             /* as getcwd() shows it */
 static char g_cwd_host[PATH_MAX] = "";     /* the same directory, relative to the disk */
-static char g_disk[PATH_MAX];              /* absolute path of --disk, "" = no disk */
+static char g_disk[PATH_MAX];              /* absolute path of the disk, "" = no disk */
+static int  g_disk_temp;                   /* g_disk is a --temp-disk: delete it at the end */
+static host_pid_t g_disk_owner;            /* the supervisor, the only one that deletes it */
 
 /* ── ramfs ────────────────────────────────────────────────────── */
 #define RAMFS_MAX 128
@@ -131,13 +133,78 @@ int fs_boot_image(uint32_t off, void *dst, uint32_t len) {
 
 int fs_has_disk(void) { return g_disk[0] != '\0'; }
 
+/* The default disk: $BALUN_DISK, else the BooleOS folder in the home
+   folder, made the first time with a README.TXT that says what it is.
+   Not the home folder itself: programs make and delete files on the disk
+   (the selftest does), and only 8.3 names exist there. */
+static void home_disk(void) {
+    char want[PATH_MAX];
+    const char *env = getenv("BALUN_DISK");
+    if (env && *env) {
+        snprintf(want, sizeof(want), "%s", env);
+    } else {
+        char home[PATH_MAX];
+        if (host_home_dir(home, sizeof(home)) < 0) {
+            balun_err("no home folder, so no disk (--disk DIR gives one)\n");
+            return;
+        }
+        snprintf(want, sizeof(want), "%s/BooleOS", home);
+    }
+    host_stat_t st;
+    if (host_stat(want, &st) < 0) {
+        if (host_mkdir(want) == 0) {
+            char p[PATH_MAX];
+            snprintf(p, sizeof(p), "%s/README.TXT", want);
+            host_file_t f = host_file_open(p, 1);
+            if (f != -1) {
+                static const char text[] =
+                    "This folder is the BooleOS disk of Balun: what BooleOS programs\r\n"
+                    "save goes here. They only see names like NAME.EXT (8.3).\r\n"
+                    "balun --disk DIR uses another folder, --temp-disk a temporary one.\r\n";
+                host_file_write_at(f, text, sizeof(text) - 1, 0);
+                host_file_close(f);
+            }
+        }
+    }
+    if (host_dir_absolute(want, g_disk, sizeof(g_disk)) < 0) {
+        balun_err("%s: not a folder, so no disk (--disk DIR gives one)\n", want);
+        g_disk[0] = '\0';
+        return;
+    }
+    balun_err("disk: %s\n", g_disk);
+}
+
+void fs_done(void) {
+    if (g_disk_temp && host_self() == g_disk_owner) {
+        g_disk_temp = 0;
+        host_remove_tree(g_disk);
+    }
+}
+
 void fs_init(void) {
     if (g_opts.ramfs) ramfs_load(g_opts.ramfs);
-    if (g_opts.disk_dir) {
+    switch (g_opts.disk_mode) {
+    case DISK_DIR:
         if (host_dir_absolute(g_opts.disk_dir, g_disk, sizeof(g_disk)) < 0) {
             balun_err("--disk %s: not a directory\n", g_opts.disk_dir);
             exit(BALUN_EXIT_LOAD);
         }
+        break;
+    case DISK_TEMP:
+        if (host_temp_dir(g_disk, sizeof(g_disk)) < 0) {
+            balun_err("--temp-disk: cannot make a folder for it\n");
+            exit(BALUN_EXIT_LOAD);
+        }
+        g_disk_temp = 1;
+        g_disk_owner = host_self();
+        atexit(fs_done);
+        balun_err("disk: %s (a temporary one, deleted at the end)\n", g_disk);
+        break;
+    case DISK_HOME:
+        home_disk();
+        break;
+    default:
+        break;
     }
     for (int i = 0; i < FD_PER_PROC; i++) g_fds[i].kind = FD_FREE;
 }

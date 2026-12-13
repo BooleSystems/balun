@@ -6,7 +6,7 @@
     "notes": [
         "balun-gui.exe opens the window for BooleOS programs that draw, such as Raster.",
         "Raster, the BooleOS shell and edit are in the Start menu (Scoop Apps); balun-app NAME runs them too.",
-        "What they save goes to %LOCALAPPDATA%\\balun\\disk."
+        "What they save goes to %USERPROFILE%\\BooleOS."
     ],
     "architecture": {
         "64bit": {

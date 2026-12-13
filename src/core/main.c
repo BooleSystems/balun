@@ -25,7 +25,11 @@ static void usage(FILE *f) {
         "ARG is what the program gets from nos_getarg().\n"
         "\n"
         "options:\n"
-        "  --disk DIR        a directory that stands in for the FAT16 disk\n"
+        "  --disk DIR        a directory that stands in for the FAT16 disk (default:\n"
+        "                    $BALUN_DISK, else BooleOS in your home folder, made if\n"
+        "                    missing)\n"
+        "  --temp-disk       a new empty disk, deleted when the session ends\n"
+        "  --no-disk         no disk at all\n"
         "  --ramfs PATH      the ramfs: a ramfs.img, or a directory of files\n"
         "  --timeout SECS    end the session after SECS seconds (exit code 124)\n"
         "  --lenient         an unsupported call returns -1 instead of stopping\n"
@@ -127,7 +131,9 @@ int main(int argc, char **argv) {
             arg = argbuf;
             continue;
         }
-        if (strcmp(a, "--disk") == 0 && i + 1 < argc) g_opts.disk_dir = argv[++i];
+        if (strcmp(a, "--disk") == 0 && i + 1 < argc) { g_opts.disk_dir = argv[++i]; g_opts.disk_mode = DISK_DIR; }
+        else if (strcmp(a, "--temp-disk") == 0) g_opts.disk_mode = DISK_TEMP;
+        else if (strcmp(a, "--no-disk") == 0) g_opts.disk_mode = DISK_NONE;
         else if (strcmp(a, "--ramfs") == 0 && i + 1 < argc) g_opts.ramfs = argv[++i];
         else if (strcmp(a, "--timeout") == 0 && i + 1 < argc) timeout = (unsigned)strtoul(argv[++i], NULL, 10);
         else if (strcmp(a, "--lenient") == 0) g_opts.lenient = 1;
@@ -217,6 +223,7 @@ int main(int argc, char **argv) {
     static first_t f;
     f = (first_t){ ptab_reserve(name), name, data, size, elf };
     int code = host_run_session(first_guest, &f, &f.ent->host_pid, timeout);
+    fs_done();
     free(data);
     gui_stop();
     con_restore();

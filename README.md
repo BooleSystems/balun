@@ -88,13 +88,12 @@ three of them in the app menu, next to the rest of your apps: **Raster
 (BooleOS)**, the desktop, in a window, and **BooleOS Shell** and **BooleOS
 Edit**, in a terminal. Behind them is `balun-app NAME`, which runs any of
 those programs (`raster`, `shell`, `edit`, `cat`, ...) from
-`/usr/share/balun/booleos/ramfs.img`, with `~/.local/share/balun/disk`
-standing in for the BooleOS disk, so what you save there stays between
-runs.
+`/usr/share/balun/booleos/ramfs.img`, with Balun's default disk,
+`~/BooleOS` (see "The disk" below).
 
 On Windows, Scoop puts the same three in the Start menu (Scoop Apps), and
 `balun-app NAME` works from a terminal; the disk is
-`%LOCALAPPDATA%\balun\disk`.
+`%USERPROFILE%\BooleOS`.
 
 From a source checkout:
 
@@ -115,9 +114,9 @@ built. Unzip it and, from its directory:
 balun --ramfs ramfs.img raster.elf
 ```
 
-Raster, the BooleOS desktop, opens in a window. For the shell, with a
-directory standing in for the disk:
-`mkdir -p disk && balun --ramfs ramfs.img --disk disk shell.elf`.
+Raster, the BooleOS desktop, opens in a window. The shell is
+`balun --ramfs ramfs.img shell.elf`; what it saves goes to `~/BooleOS`
+(from 0.5.0; see "The disk").
 With a package installed (from 0.5.0) they are in the app menu instead:
 see "In the app menu".
 
@@ -196,6 +195,8 @@ the one argument string the program reads with `nos_getarg()`.
 | Option | What it does |
 |--------|--------------|
 | `--disk DIR` | a directory that stands in for the FAT16 disk (8.3 names, case-insensitive) |
+| `--temp-disk` | a new, empty disk, deleted when the session ends |
+| `--no-disk` | no disk at all |
 | `--ramfs PATH` | the ramfs: a `ramfs.img` (as BooleOS builds it) or a directory of files |
 | `--timeout SECS` | end the session after SECS seconds |
 | `--lenient` | an unsupported call returns -ENOSYS (-38) instead of stopping the program |
@@ -206,11 +207,22 @@ the one argument string the program reads with `nos_getarg()`.
 | `-v`, `--verbose` | the BooleOS serial log on stderr |
 | `--version` | Balun's version and ABI |
 
-The shell, with a disk:
+### The disk
+
+Without `--disk`, the disk is the `BooleOS` folder in your home folder
+(`~/BooleOS`, on Windows `%USERPROFILE%\BooleOS`), or the folder in
+`BALUN_DISK`. Balun makes it the first time, with a `README.TXT` saying
+what it is, and prints the folder it uses on one line. It is a folder of
+its own and not your home folder itself, because BooleOS programs make and
+delete files on the disk (the selftest does) and only see 8.3 names
+(`NAME.EXT`). Files you copy in there show up in BooleOS; files a program
+saves stay for the next run. `--temp-disk` gives a throwaway disk instead,
+and `--no-disk` none, as on a machine without one.
+
+The shell:
 
 ```
-mkdir disk
-balun --disk disk --ramfs build/guests/ramfs.img build/guests/shell.elf
+balun --ramfs build/guests/ramfs.img build/guests/shell.elf
 ```
 
 Ctrl+C reaches the program like on BooleOS; Ctrl+\ ends the session.

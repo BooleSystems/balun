@@ -3,7 +3,13 @@
 ## [Unreleased]
 
 ### Added
-
+- A default disk. Without `--disk`, Balun uses the `BooleOS` folder in the
+  home folder (`~/BooleOS`, `%USERPROFILE%\BooleOS`) or `BALUN_DISK`, makes it
+  with a `README.TXT` when it is missing and prints the folder on one line, so
+  the selftest, the shell and edit work without options. `--temp-disk` is a
+  throwaway disk deleted at the end, `--no-disk` the old behaviour. `balun-app`
+  uses the default disk (it used `~/.local/share/balun/disk`). Tests:
+  `default_disk`, `balun_disk_env`, `temp_disk`, `no_disk`.
 - Each release gets `balun-guests-A.B.C.zip`, the programs of the BooleOS
   release Balun was tested against (Raster, the shell and the others) with
   their `ramfs.img`, built from that BooleOS tag (`tools/guests-pack.sh`),
@@ -13,7 +19,7 @@
   BooleOS release Balun goes with (`tools/booleos-release.sh`, from the
   ABI) and desktop entries with icons for Raster, the shell and edit
   (`desktop/`). `balun-app NAME` runs them, with
-  `~/.local/share/balun/disk` as the disk. On Windows the zip carries them
+  the default disk, `~/BooleOS`. On Windows the zip carries them
   in `booleos\` with `balun-app.cmd`, and Scoop adds Start menu shortcuts.
   `tests/desktop.sh` (in CI) validates the entries and runs them; the
   package jobs check them after installing.

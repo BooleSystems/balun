@@ -43,13 +43,14 @@ done
 
 # the shell through the launcher, as the menu runs it (in a terminal)
 export HOME="$tmp/home"
+mkdir -p "$HOME"
 out=$(printf 'ls\nexit\n' | timeout 20 "$r/bin/balun-app" shell 2>&1) || true
 if printf '%s\n' "$out" | grep -q 'bye'; then ok "balun-app shell"; else bad "balun-app shell: $out"; fi
-[ -d "$HOME/.local/share/balun/disk" ] && ok "the disk directory" || bad "the disk directory"
+[ -d "$HOME/BooleOS" ] && ok "the disk directory (~/BooleOS)" || bad "the disk directory (~/BooleOS)"
 
 # what is saved on the disk stays there for the next run
-mkdir -p "$HOME/.local/share/balun/disk"
-echo "from the host" > "$HOME/.local/share/balun/disk/note.txt"
+mkdir -p "$HOME/BooleOS"
+echo "from the host" > "$HOME/BooleOS/note.txt"
 out=$(printf 'cat note.txt\nexit\n' | timeout 20 "$r/bin/balun-app" shell 2>&1) || true
 if printf '%s\n' "$out" | grep -q 'from the host'; then ok "balun-app shell sees the disk"; else bad "balun-app shell sees the disk: $out"; fi
 

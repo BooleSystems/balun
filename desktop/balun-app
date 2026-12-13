@@ -7,14 +7,13 @@
 #                              from the installed ramfs image
 #
 # The programs live in ../share/balun/booleos/ramfs.img next to this script
-# (BALUN_APPS overrides that directory). A directory of yours stands in for
-# the BooleOS disk, so what you save in edit or the shell stays between runs:
-# $XDG_DATA_HOME/balun/disk (~/.local/share/balun/disk), or BALUN_DISK.
+# (BALUN_APPS overrides that directory). The BooleOS disk is balun's
+# default one, ~/BooleOS (or BALUN_DISK), so what you save in edit or the
+# shell stays between runs.
 set -eu
 
 here=$(dirname "$(readlink -f "$0")")
 apps=${BALUN_APPS:-$here/../share/balun/booleos}
-disk=${BALUN_DISK:-${XDG_DATA_HOME:-$HOME/.local/share}/balun/disk}
 balun=$here/balun
 [ -x "$balun" ] || balun=balun
 
@@ -29,5 +28,4 @@ if [ ! -f "$apps/ramfs.img" ]; then
     exit 1
 fi
 case $1 in -*) usage ;; esac
-mkdir -p "$disk"
-exec "$balun" --ramfs "$apps/ramfs.img" --disk "$disk" "$@"
+exec "$balun" --ramfs "$apps/ramfs.img" "$@"

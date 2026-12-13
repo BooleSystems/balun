@@ -19,7 +19,8 @@
 
 /* ── options (main.c) ─────────────────────────────────────────── */
 typedef struct {
-    const char *disk_dir;    /* host directory standing in for the FAT16 disk; NULL = no disk */
+    const char *disk_dir;    /* host directory standing in for the FAT16 disk (--disk) */
+    int  disk_mode;          /* DISK_HOME, DISK_DIR, DISK_TEMP or DISK_NONE */
     const char *ramfs;       /* ramfs: a ramfs.img file or a directory; NULL = none */
     int  verbose;            /* the serial log (and Balun's notes) on stderr */
     int  lenient;            /* an unsupported call returns -1 instead of stopping */
@@ -29,6 +30,9 @@ typedef struct {
     int  gui;                /* GUI_AUTO, GUI_ON or GUI_OFF (--gui) */
 } balun_opts_t;
 enum { GUI_AUTO = 0, GUI_ON, GUI_OFF };
+/* DISK_HOME, the default: $BALUN_DISK, else the BooleOS folder in the
+   user's home (~/BooleOS, %USERPROFILE%\BooleOS), made when missing */
+enum { DISK_HOME = 0, DISK_DIR, DISK_TEMP, DISK_NONE };
 extern balun_opts_t g_opts;
 
 /* ── ELF (elf.c) ──────────────────────────────────────────────── */
@@ -158,7 +162,8 @@ typedef struct {
 } gfd_t;
 extern gfd_t g_fds[FD_PER_PROC];
 
-void fs_init(void);              /* loads the ramfs */
+void fs_init(void);              /* loads the ramfs, finds or makes the disk */
+void fs_done(void);              /* deletes a --temp-disk (the supervisor, at the end) */
 extern char g_cwd[GETCWD_MAX];   /* guest path, "/" or "/FOO/BAR" (8.3, uppercase) */
 /* Finds a program or file the way vfs_open() does: ramfs first (exact name),
    then the disk relative to the cwd. Reads it whole into a malloc'd buffer.
@@ -181,7 +186,7 @@ int  fs_pipe(int fds[2]);
 void fs_register_open(void);                 /* refreshes this process's open-file list */
 const char *fs_ramfs_name(int i, uint32_t *size);   /* i-th ramfs entry, NULL past the end */
 int  fs_boot_image(uint32_t off, void *dst, uint32_t len);  /* bytes copied, or -NOS_E* */
-int  fs_has_disk(void);                      /* 1 when --disk was given */
+int  fs_has_disk(void);                      /* 1 unless --no-disk */
 
 /* ── console (console.c) ──────────────────────────────────────── */
 void con_init(void);

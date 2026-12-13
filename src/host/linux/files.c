@@ -3,6 +3,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -125,6 +126,32 @@ int host_file_truncate(host_file_t f, uint32_t size) {
 int host_mkdir(const char *path)  { return mkdir(path, 0755) == 0 ? 0 : -1; }
 int host_rmdir(const char *path)  { return rmdir(path) == 0 ? 0 : -1; }
 int host_unlink(const char *path) { return unlink(path) == 0 ? 0 : -1; }
+
+int host_home_dir(char *out, size_t cap) {
+    const char *h = getenv("HOME");
+    if (!h || !*h || strlen(h) >= cap) return -1;
+    memcpy(out, h, strlen(h) + 1);
+    return 0;
+}
+
+int host_temp_dir(char *out, size_t cap) {
+    const char *t = getenv("TMPDIR");
+    char p[PATH_MAX];
+    snprintf(p, sizeof(p), "%s/balun-disk.XXXXXX", t && *t ? t : "/tmp");
+    if (!mkdtemp(p)) return -1;
+    if (host_dir_absolute(p, out, cap) < 0) { rmdir(p); return -1; }
+    return 0;
+}
+
+static int remove_one(const char *p, const struct stat *st, int type, struct FTW *f) {
+    (void)st; (void)f;
+    return (type == FTW_DP ? rmdir(p) : unlink(p)) == 0 ? 0 : -1;
+}
+
+/* FTW_PHYS: a link is deleted, not followed */
+int host_remove_tree(const char *path) {
+    return nftw(path, remove_one, 16, FTW_DEPTH | FTW_PHYS) == 0 ? 0 : -1;
+}
 
 int host_pipe(host_file_t fds[2]) {
     int p[2];

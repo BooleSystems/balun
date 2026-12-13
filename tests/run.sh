@@ -29,6 +29,14 @@ failed=()
 # changes nothing.
 GUI_ARGS="--gui off"
 
+# Balun's default disk is ~/BooleOS: every case gets a home folder of its
+# own, so no test touches yours. RUN_BALUN_DISK sets BALUN_DISK for a case.
+RUN_HOME="$WORK/home"
+mkdir -p "$RUN_HOME"
+RUN_BALUN_DISK=
+# a path as balun.exe wants it, under MSYS2
+host_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else echo "$1"; fi; }
+
 # run NAME EXPECTED_RC STDIN -- balun args...   (output in $WORK/NAME.out)
 run() {
     local name=$1 want=$2 input=$3
@@ -36,7 +44,9 @@ run() {
     local out="$WORK/$name.out" start end rc
     start=$(date +%s%N)
     # shellcheck disable=SC2086
-    printf '%b' "$input" | timeout 60 "$BALUN" $GUI_ARGS "$@" >"$out" 2>&1
+    printf '%b' "$input" | env -u BALUN_DISK ${RUN_BALUN_DISK:+BALUN_DISK="$(host_path "$RUN_BALUN_DISK")"} \
+        HOME="$RUN_HOME" USERPROFILE="$(host_path "$RUN_HOME")" \
+        timeout 60 "$BALUN" $GUI_ARGS "$@" >"$out" 2>&1
     rc=$?
     end=$(date +%s%N)
     LAST_OUT=$out
@@ -157,6 +167,37 @@ if run selftest 0 "" -- --disk "$D" --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
         bad selftest "expected 3 [FAULT] stopped lines (check 44)"
     else ok selftest; grep 'Selftest:' "$LAST_OUT" | sed 's/^/      /'; fi
 fi
+
+# ── the disk when --disk is not given ───────────────────────────
+# The default is BooleOS in the home folder, made the first time with a
+# README.TXT, and it stays: a second run reads what the first one left.
+RUN_HOME="$WORK/home-default"
+mkdir -p "$RUN_HOME"
+if run default_disk 0 "" -- --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
+    has default_disk "balun: disk: " "/BooleOS" "Selftest: 48/48 passed"; then
+    if [ -f "$RUN_HOME/BooleOS/README.TXT" ] &&
+        run default_disk_again 0 "" -- "$G/cat.elf" readme.txt &&
+        has default_disk_again "the BooleOS disk of Balun"; then ok default_disk
+    elif [ ! -f "$RUN_HOME/BooleOS/README.TXT" ]; then bad default_disk "no README.TXT in ~/BooleOS"; fi
+fi
+D=$(new_disk)
+RUN_BALUN_DISK=$D
+run balun_disk_env 0 "" -- "$G/cat.elf" readme.txt &&
+    has balun_disk_env "This is the BooleOS disk." && ok balun_disk_env
+RUN_BALUN_DISK=
+# --temp-disk: a new empty disk, gone when the session ends
+if run temp_disk 0 "" -- --temp-disk --ramfs "$G/ramfs.img" "$G/selftest.elf" &&
+    has temp_disk "(a temporary one, deleted at the end)" "Selftest: 48/48 passed"; then
+    t=$(sed -n 's/^balun: disk: \(.*\) (a temporary one.*/\1/p' "$LAST_OUT" | tr -d '\r')
+    if [ -z "$t" ]; then bad temp_disk "no folder in the disk line"
+    elif [ -e "$t" ]; then bad temp_disk "$t is still there"
+    else ok temp_disk; fi
+fi
+# --no-disk: no disk at all, and no line about one
+run no_disk 1 "" -- --no-disk "$G/cat.elf" readme.txt &&
+    has no_disk "cat: cannot open readme.txt" &&
+    if grep -q "balun: disk:" "$LAST_OUT"; then bad no_disk "it named a disk"; else ok no_disk; fi
+RUN_HOME="$WORK/home"
 
 # ── the installer's disk calls (BooleOS 0.32) ───────────────────
 # Balun's disk is always a mounted volume, so install refuses it the way it

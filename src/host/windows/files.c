@@ -212,6 +212,67 @@ int host_unlink(const char *path) {
     return DeleteFileW(w) ? 0 : -1;
 }
 
+int host_home_dir(char *out, size_t cap) {
+    const WCHAR *h = _wgetenv(L"USERPROFILE");
+    if (!h || !*h || cap > (size_t)0x7FFFFFFF || narrow(h, out, (int)cap) < 0) return -1;
+    for (char *p = out; *p; p++) if (*p == '\\') *p = '/';
+    return 0;
+}
+
+int host_temp_dir(char *out, size_t cap) {
+    WCHAR tw[MAX_PATH + 1];
+    char t[HOST_PATH_LEN], p[HOST_PATH_LEN];
+    DWORD n = GetTempPathW(MAX_PATH + 1, tw);
+    if (!n || n > MAX_PATH || narrow(tw, t, sizeof(t)) < 0) return -1;
+    for (unsigned i = 0; i < 100; i++) {
+        snprintf(p, sizeof(p), "%sbalun-disk-%lu-%u", t,
+                 (unsigned long)GetCurrentProcessId(), (unsigned)GetTickCount() + i);
+        if (host_mkdir(p) == 0) {
+            if (host_dir_absolute(p, out, cap) == 0) return 0;
+            host_rmdir(p);
+            return -1;
+        }
+        if (GetLastError() != ERROR_ALREADY_EXISTS) return -1;
+    }
+    return -1;
+}
+
+/* A junction or directory link is removed itself, never entered. */
+static int remove_tree_w(const WCHAR *p) {
+    DWORD a = GetFileAttributesW(p);
+    if (a == INVALID_FILE_ATTRIBUTES) return -1;
+    if (!(a & FILE_ATTRIBUTE_DIRECTORY)) {
+        if (a & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(p, a & ~FILE_ATTRIBUTE_READONLY);
+        return DeleteFileW(p) ? 0 : -1;
+    }
+    int r = 0;
+    if (!(a & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        size_t n = wcslen(p);
+        WCHAR *c = malloc(HOST_PATH_LEN * sizeof(WCHAR));
+        if (!c || n + 3 >= HOST_PATH_LEN) { free(c); return -1; }
+        wcscpy(c, p);
+        wcscpy(c + n, L"\\*");
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW(c, &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+                if (n + 1 + wcslen(fd.cFileName) >= HOST_PATH_LEN) { r = -1; continue; }
+                wcscpy(c + n + 1, fd.cFileName);
+                if (remove_tree_w(c) < 0) r = -1;
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+        }
+        free(c);
+    }
+    return RemoveDirectoryW(p) && r == 0 ? 0 : -1;
+}
+
+int host_remove_tree(const char *path) {
+    WCHAR w[HOST_PATH_LEN];
+    return wide(path, w, HOST_PATH_LEN) == 0 ? remove_tree_w(w) : -1;
+}
+
 int host_pipe(host_file_t fds[2]) {
     HANDLE r, w;
     if (!CreatePipe(&r, &w, &g_inherit, 65536)) return -1;
