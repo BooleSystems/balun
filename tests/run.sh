@@ -247,9 +247,11 @@ GUI_BIN="$(dirname "$BALUN")/balun-gui"
 window_shape() {
     local name=$1 maxw=$2 maxh=$3 d="$WORK/$1" why
     mkdir -p "$d"
-    BALUN_GUI_TEST="winsize:$d/s1;size:1000,600;winsize:$d/s2;size:1200,700;winsize:$d/s3;key:esc"
+    # relative names: balun-gui.exe does not know MSYS2's /tmp
+    pushd "$d" >/dev/null || return
+    BALUN_GUI_TEST="winsize:s1;size:1000,600;winsize:s2;size:1200,700;winsize:s3;key:esc"
     if run "$name" 0 "" -- --ramfs "$G/ramfs.img" "$G/raster.elf"; then
-        if why=$(python3 - "$d" "$maxw" "$maxh" <<'PY'
+        if why=$(python3 - . "$maxw" "$maxh" <<'PY'
 import sys
 d, maxw, maxh = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 try:
@@ -274,6 +276,7 @@ PY
             ok "$name"; echo "      $why"
         else bad "$name" "$why"; fi
     fi
+    popd >/dev/null
     BALUN_GUI_TEST=""
 }
 
