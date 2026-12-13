@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `CONTRIBUTING.md`: a release moves the `[Unreleased]` entries under their
+  version heading.
+
+## [0.4.0] - BooleOS 0.32, packages
+
+Tested against BooleOS 0.32.0 (stable), on Linux and on Windows: selftest
+48/48 on both.
+
 ### Added
 
 - ABI 0.32, BooleOS 0.32's installer calls: `disk_info` (46), `disk_io`
@@ -11,9 +21,8 @@
   and a format are refused with `EBUSY`, so `install` stops with its "in
   use" message and nothing ever writes raw sectors. Without `--disk` there
   is no disk (`ENODEV`). `boot_image` gives the `--ramfs` image, or packs a
-  `--ramfs` directory into one the way `tools/make_ramfs.py` does. Tested
-  against BooleOS 0.32.0 (stable): selftest 48/48, new cases
-  `install_mounted` and `boot_image_dir`.
+  `--ramfs` directory into one the way `tools/make_ramfs.py` does. New test
+  cases `install_mounted` and `boot_image_dir`.
 
 - Packages: an RPM spec for Fedora (built by COPR, `.copr/Makefile`) and
   openSUSE, `debian/` for Debian and Ubuntu, AUR PKGBUILDs (`balun` from

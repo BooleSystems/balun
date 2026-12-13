@@ -43,7 +43,8 @@ Balun follows BooleOS's releases, not its day-to-day work:
    cases). If BooleOS changed how it links programs (as 0.29 added
    `-lgcc`), mirror it in `tools/build-guests.sh`.
 4. Update the status table in `README.md` (Balun version, ABI, the BooleOS
-   release it was tested against) and `CHANGELOG.md`, and run
+   release it was tested against) and `CHANGELOG.md` (the `[Unreleased]`
+   entries move under a new `## [X.Y.Z] - <summary>` heading), and run
    `tools/packaging.py version X.Y.Z`: it sets `BALUN_VERSION` in
    `src/core/balun.h` and the version of every package
    ([packaging/README.md](packaging/README.md)) except Scoop's, which
