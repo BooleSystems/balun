@@ -8,7 +8,7 @@
 %global booleos_version 0.32.0
 
 Name:           balun
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Run BooleOS programs on Linux
 # Balun; the BooleOS programs are GPL-3.0-or-later with a system call
@@ -77,6 +77,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/balun-*.desktop
 %{_datadir}/icons/hicolor/scalable/apps/balun-*.svg
 
 %changelog
+* Sun Dec 13 2026 BooleSystems <theshannondev@gmail.com> - 0.5.1-1
+- Balun 0.5.1, see CHANGELOG.md
+
 * Sun Dec 13 2026 BooleSystems <theshannondev@gmail.com> - 0.5.0-1
 - Balun 0.5.0, see CHANGELOG.md
 

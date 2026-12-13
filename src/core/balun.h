@@ -9,7 +9,7 @@
 #include "abi.h"
 #include "../host.h"
 
-#define BALUN_VERSION "0.5.0"
+#define BALUN_VERSION "0.5.1"
 
 /* Exit codes of the balun command itself (not of the guest). */
 #define BALUN_EXIT_UNSUPPORTED 125  /* the guest made a call Balun does not implement */

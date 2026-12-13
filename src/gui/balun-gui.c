@@ -25,6 +25,8 @@
  *   wait:MS      wait
  *   size:W,H     resize the window to W x H, as if dragged
  *   winsize:FILE once the window has its final shape, write "W H" to FILE
+ *   cursor:FILE  write "hidden" or "shown": the host's mouse cursor over
+ *                the window
  * The keys and the mouse go through the same SDL events a real window
  * gets. With SDL_VIDEODRIVER=dummy this runs with no display at all.
  */
@@ -354,6 +356,9 @@ static const char *script_step(Uint32 now, Uint32 last_change) {
         if (g_win) SDL_GetWindowSize(g_win, &w, &h);
         FILE *f = fopen(step + 8, "w");
         if (f) { fprintf(f, "%d %d\n", w, h); fclose(f); }
+    } else if (strncmp(step, "cursor:", 7) == 0) {
+        FILE *f = fopen(step + 7, "w");
+        if (f) { fputs(SDL_ShowCursor(SDL_QUERY) == SDL_DISABLE ? "hidden\n" : "shown\n", f); fclose(f); }
     } else if (sscanf(step, "wait:%d", &x) == 1) {
         g_wait_until = now + (Uint32)x;
     } else if (step[0]) {
@@ -473,6 +478,11 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "balun-gui: no window: %s\n", SDL_GetError());
                 break;
             }
+            /* The program draws its own pointer (Raster does) into the
+               framebuffer, so the host's cursor is hidden over the window,
+               or there would be two. SDL hides it only inside its own
+               window: elsewhere the desktop's cursor stays. */
+            SDL_ShowCursor(SDL_DISABLE);
             shown = 1;
             redraw = 1;
         } else if (owner && win && !shown) {

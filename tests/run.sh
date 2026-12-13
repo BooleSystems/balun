@@ -243,13 +243,14 @@ GUI_BIN="$(dirname "$BALUN")/balun-gui"
 # window_shape NAME MAX_W MAX_H: the window keeps the framebuffer's shape
 # (4:3, no black bars): it opens at 1024x768 or smaller to fit a MAX_W x
 # MAX_H screen, and after a resize to a size that is not 4:3 it goes back to
-# 4:3, the side that moved the most deciding the other.
+# 4:3, the side that moved the most deciding the other. The host's cursor is
+# hidden over it (Raster draws its own).
 window_shape() {
     local name=$1 maxw=$2 maxh=$3 d="$WORK/$1" why
     mkdir -p "$d"
     # relative names: balun-gui.exe does not know MSYS2's /tmp
     pushd "$d" >/dev/null || return
-    BALUN_GUI_TEST="winsize:s1;size:1000,600;winsize:s2;size:1200,700;winsize:s3;key:esc"
+    BALUN_GUI_TEST="winsize:s1;cursor:c;size:1000,600;winsize:s2;size:1200,700;winsize:s3;key:esc"
     if run "$name" 0 "" -- --ramfs "$G/ramfs.img" "$G/raster.elf"; then
         if why=$(python3 - . "$maxw" "$maxh" <<'PY'
 import sys
@@ -270,6 +271,13 @@ if s[1][0] != 1000 and s[1][1] != 600:
     print(f"resized to 1000x600, now {s[1]}"); sys.exit(1)
 if s[2] != (1200, 900):
     print(f"resized to 1200x700, now {s[2]}, not 1200x900"); sys.exit(1)
+# Raster draws its own pointer: the host's cursor is hidden over the window
+try:
+    c = open(f"{d}/c").read().strip()
+except OSError as e:
+    print(f"no cursor state: {e}"); sys.exit(1)
+if c != "hidden":
+    print(f"the host's cursor is {c} over the window"); sys.exit(1)
 print(" ".join(f"{w}x{h}" for w, h in s))
 PY
         ); then

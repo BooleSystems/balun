@@ -282,7 +282,8 @@ a forked child) gets 2 seconds to finish and is then stopped.
   them). The mouse is the window's pointer: moves
   reach the program as relative moves, and each time a program takes the
   screen Balun first moves its pointer to the top left corner and then to
-  where the window's pointer is.
+  where the window's pointer is. Over the window only the program's own
+  pointer shows (Raster draws one): the host's cursor is hidden there.
 - A crash in the first program ends the session (on BooleOS that is the
   boot shell); a crash in any other program prints BooleOS's `[FAULT]
   stopped` line and ends only that program.

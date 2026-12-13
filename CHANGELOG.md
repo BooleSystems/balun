@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.5.1] - the host's cursor hidden over the window
+
+### Fixed
+- Over the Balun window only Raster's own pointer shows: balun-gui hides the
+  host's mouse cursor while it is over the window (SDL hides it only there,
+  on X11, Wayland and Windows), where both cursors used to show. The
+  `window_*` test cases check it (new `cursor:` test step).
+
+## [0.5.0] - app menu, a 4:3 window, a default disk
+
+Tested against BooleOS 0.32.0 (stable), on Linux and on Windows: selftest
+48/48 on both.
+
 ### Added
 - A default disk. Without `--disk`, Balun uses the `BooleOS` folder in the
   home folder (`~/BooleOS`, `%USERPROFILE%\BooleOS`) or `BALUN_DISK`, makes it
