@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <rect x="3" y="5" width="42" height="38" rx="6" fill="#1d2b4f"/>
+  <rect x="7" y="9" width="34" height="5" rx="1.5" fill="#3f5a99"/>
+  <circle cx="37.5" cy="11.5" r="1.4" fill="#e8ecf5"/>
+  <rect x="8" y="18" width="10" height="10" rx="2" fill="#f2b84b"/>
+  <rect x="19.5" y="18" width="10" height="10" rx="2" fill="#4fc3a1"/>
+  <rect x="31" y="18" width="10" height="10" rx="2" fill="#e36b6b"/>
+  <rect x="8" y="30" width="10" height="9" rx="2" fill="#7aa2f7"/>
+  <rect x="19.5" y="30" width="10" height="9" rx="2" fill="#b58ee0"/>
+  <rect x="31" y="30" width="10" height="9" rx="2" fill="#5b6b8f"/>
+</svg>

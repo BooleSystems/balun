@@ -9,6 +9,9 @@
 #   balun-X.Y.Z-1-x86_64.pkg.tar.zst                       Arch (pacman -U)
 #   balun-guests-A.B.C.zip      the BooleOS A.B.C programs (Raster, the shell,
 #                               ...) and ramfs.img, ready to run with Balun
+# The .deb, .rpm and Arch package also install BooleOS A.B.C's programs with
+# app menu entries (desktop/), and the Windows zip has them in booleos\ with
+# balun-app.cmd, for the Start menu shortcuts of the Scoop manifest.
 #   balun.exe, balun-gui.exe, balun-X.Y.Z-windows.zip      Windows
 #
 # Files already in the release are kept (a zip is made from the release's
@@ -61,7 +64,8 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates build-essential gcc-multilib libsdl2-dev pkgconf debhelper dpkg-dev
+            ca-certificates build-essential gcc-multilib libsdl2-dev pkgconf debhelper dpkg-dev \
+            python3 curl desktop-file-utils
       - name: Build the binaries and the .deb
         run: |
           v=${TAG#v}
@@ -94,6 +98,9 @@ jobs:
           mkdir -p ~/rpmbuild/SOURCES out
           curl -sSfL -o ~/rpmbuild/SOURCES/balun-$v.tar.gz \
             "https://github.com/$REPO/archive/$TAG/balun-$v.tar.gz"
+          b=$(sed -n 's/^%global booleos_version *//p' packaging/rpm/balun.spec)
+          curl -sSfL -o ~/rpmbuild/SOURCES/BooleOS-$b.tar.gz \
+            "https://github.com/BooleSystems/BooleOS/archive/v$b/BooleOS-$b.tar.gz"
           # the spec of this branch, set to the tag's version (a by-hand run
           # for an older release)
           sed -i "s/^Version:.*/Version:        $v/" packaging/rpm/balun.spec
@@ -106,6 +113,7 @@ jobs:
           path: out/*.rpm
 
   windows:
+    needs: guests
     runs-on: windows-latest
     defaults:
       run:
@@ -123,8 +131,12 @@ jobs:
           update: false
           path-type: inherit
           install: >-
-            make zip mingw-w64-i686-gcc
+            make zip unzip mingw-w64-i686-gcc
             mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 mingw-w64-x86_64-pkgconf
+      - uses: actions/download-artifact@v4
+        with:
+          name: guests
+          path: guests
       - name: Take the release's .exe files, or build them
         run: |
           v=${TAG#v}
@@ -138,7 +150,14 @@ jobs:
             cp zip/*.exe out/
           fi
           cp LICENSE zip/LICENSE.txt
-          (cd zip && zip -q -X ../out/balun-$v-windows.zip balun.exe balun-gui.exe LICENSE.txt)
+          # the BooleOS programs and balun-app.cmd, for the Start menu (Scoop)
+          unzip -q guests/balun-guests-*.zip -d guests
+          g=$(ls -d guests/balun-guests-*/)
+          mkdir -p zip/booleos/LICENSES
+          cp "$g"ramfs.img "$g"README.txt "$g"LICENSE "$g"COPYING zip/booleos/
+          cp "$g"LICENSES/* zip/booleos/LICENSES/
+          if [ -f desktop/balun-app.cmd ]; then cp desktop/balun-app.cmd zip/; fi
+          (cd zip && zip -q -X -r ../out/balun-$v-windows.zip .)
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -167,7 +186,7 @@ jobs:
           curl -sSfL -o balun-$v.tar.gz "https://github.com/$REPO/archive/$TAG.tar.gz"
           sum=$(sha256sum balun-$v.tar.gz | cut -d' ' -f1)
           sed -i -e "s/^pkgver=.*/pkgver=$v/" -e "s/^pkgrel=.*/pkgrel=1/" \
-                 -e "s/^sha256sums=.*/sha256sums=('$sum')/" PKGBUILD
+                 -e "s/^sha256sums=('[0-9a-f]*'/sha256sums=('$sum'/" PKGBUILD
           chown -R builder /home/builder
           su builder -c "cd /home/builder/balun && makepkg --noconfirm"
           pacman -U --noconfirm balun-$v-1-x86_64.pkg.tar.zst
@@ -259,6 +278,8 @@ jobs:
           mkdir -p rel
           gh release download "$TAG" -R "$REPO" -D rel
           curl -sSfL -o rel/src.tar.gz "https://github.com/$REPO/archive/$TAG.tar.gz"
+          curl -sSfL -o rel/booleos.tar.gz \
+            "https://github.com/BooleSystems/BooleOS/archive/v$(tools/booleos-release.sh).tar.gz"
           python3 tools/packaging.py check
           python3 tools/packaging.py hashes rel
           rm -rf rel

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Raster (BooleOS)
+GenericName=BooleOS desktop
+Comment=The BooleOS desktop, running in Balun
+Exec=balun-app raster
+Icon=balun-raster
+Terminal=false
+Categories=System;Emulator;
+Keywords=BooleOS;Balun;Raster;
+StartupNotify=false

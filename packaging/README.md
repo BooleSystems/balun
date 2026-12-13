@@ -9,11 +9,25 @@ it can be installed and updated with the system's package manager.
 | openSUSE | zypper (OBS) | `rpm/balun.spec`, `obs/_service` | an OBS project |
 | Debian, Ubuntu | apt (OBS) | `../debian/`, `obs/balun.dsc`, `obs/_service` | the same OBS project |
 | Arch | AUR helper (yay, paru) | `arch/balun/` (from source, needs [multilib]), `arch/balun-bin/` (release binaries) | the AUR |
-| Windows | Scoop | `../bucket/balun.json` | this repository (a Scoop bucket) |
+| Windows | Scoop | `scoop/balun.json` (the next release), `../bucket/balun.json` (the published one) | this repository (a Scoop bucket) |
 | Windows | winget | `winget/` | microsoft/winget-pkgs |
 
 The GitHub release of each version also gets a `.deb`, an `.rpm`, the
 Linux binaries and a Windows zip (`.github/workflows/release.yml`).
+
+## The BooleOS programs and the app menu
+
+Every package installs, besides `balun` and `balun-gui`, the programs of the
+BooleOS release Balun goes with (`tools/booleos-release.sh`: ABI 0.N is
+BooleOS 0.N.0) and the app menu entries of `../desktop/`: Raster, the shell
+and edit, run by `balun-app`. The source packages build them from BooleOS's
+source tarball (a second source in the spec and the PKGBUILD; `debian/rules`
+downloads it with `tools/fetch-booleos.sh` unless `booleos-src/` is there,
+so an OBS .deb build, which has no network, needs that directory in the
+tarball first). `balun-bin` takes them from the release's
+`balun-guests-A.B.C.zip`, and the Windows zip carries them in `booleos\`
+with `balun-app.cmd` for Scoop's Start menu shortcuts. Winget installs the
+same zip, without shortcuts.
 
 ## Versions and hashes
 
@@ -28,8 +42,11 @@ Linux binaries and a Windows zip (`.github/workflows/release.yml`).
   and commits it to `stable`. Scoop waits for the release because it reads
   `bucket/balun.json` from `stable`: it must never name files that do not
   exist yet.
+- `tools/packaging.py booleos` after an ABI update: the BooleOS release in
+  the spec and the PKGBUILDs (its tarball's sha256 comes with `hashes`).
 - `tools/packaging.py check`: every package says `BALUN_VERSION`, Scoop the
-  same or the version before (CI).
+  same or the version before, and every package the same BooleOS release
+  (CI).
 
 The `packaging` workflow builds, installs and runs every package on its own
 system on each push: Fedora and openSUSE (RPM, made the way COPR makes it),

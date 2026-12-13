@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 
 PackageIdentifier: BooleSystems.Balun
-PackageVersion: 0.4.0
+PackageVersion: 0.5.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -11,7 +11,7 @@ NestedInstallerFiles:
   PortableCommandAlias: balun-gui
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/BooleSystems/balun/releases/download/v0.4.0/balun-0.4.0-windows.zip
-  InstallerSha256: 50646C21630BABF9FEC2AF97F83EC7D157BB8653CE89F426ED6B2793885949F1
+  InstallerUrl: https://github.com/BooleSystems/balun/releases/download/v0.5.0/balun-0.5.0-windows.zip
+  InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
 ManifestType: installer
 ManifestVersion: 1.6.0

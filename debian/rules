@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # balun is a static 32-bit x86 program with its own flags (see the Makefile);
 # the distribution's hardening flags do not apply to it.
+#
+# The app menu entries need the programs of the BooleOS release Balun is
+# paired with (tools/booleos-release.sh): from booleos-src/ when it is there,
+# otherwise downloaded from GitHub (tools/fetch-booleos.sh).
+
+BOOLEOS_SRC ?= booleos-src
 
 %:
 	dh $@
@@ -9,12 +15,15 @@
 override_dh_auto_build:
 	$(MAKE)
 	$(MAKE) gui
+	[ -f $(BOOLEOS_SRC)/kernel/version.h ] || tools/fetch-booleos.sh $(BOOLEOS_SRC)
+	$(MAKE) apps BOOLEOS=$(BOOLEOS_SRC)
 
 override_dh_auto_install:
-	install -Dm755 build/balun debian/balun/usr/bin/balun
-	install -Dm755 build/balun-gui debian/balun/usr/bin/balun-gui
+	$(MAKE) install DESTDIR=$(CURDIR)/debian/balun PREFIX=/usr
 
 override_dh_auto_test:
 	./build/balun --version
+	desktop-file-validate debian/balun/usr/share/applications/*.desktop || \
+	    desktop-file-validate desktop/*.desktop
 
 override_dh_dwz:

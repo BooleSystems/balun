@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=BooleOS Edit
+GenericName=Text editor
+Comment=The BooleOS text editor in a terminal, running in Balun
+Exec=balun-app edit
+Icon=balun-edit
+Terminal=true
+Categories=Utility;TextEditor;
+Keywords=BooleOS;Balun;edit;editor;

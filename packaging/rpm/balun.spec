@@ -2,13 +2,21 @@
 # Balun for Fedora (COPR) and openSUSE (OBS). The version follows
 # BALUN_VERSION in src/core/balun.h (tools/packaging-version.sh checks it).
 
+# The BooleOS release whose programs (Raster, the shell, edit) the package
+# installs for the app menu: tools/booleos-release.sh, checked by
+# tools/packaging.py
+%global booleos_version 0.32.0
+
 Name:           balun
-Version:        0.4.0
+Version:        0.5.0
 Release:        1%{?dist}
 Summary:        Run BooleOS programs on Linux
-License:        GPL-3.0-or-later
+# Balun; the BooleOS programs are GPL-3.0-or-later with a system call
+# exception, and MIT for their library
+License:        GPL-3.0-or-later AND MIT
 URL:            https://github.com/BooleSystems/balun
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
+Source1:        https://github.com/BooleSystems/BooleOS/archive/v%{booleos_version}/BooleOS-%{booleos_version}.tar.gz
 
 # balun is a static 32-bit x86 program (it has to sit above the BooleOS
 # user address range); balun-gui is a normal 64-bit SDL2 program
@@ -17,6 +25,9 @@ ExclusiveArch:  x86_64
 BuildRequires:  gcc
 BuildRequires:  make
 BuildRequires:  pkgconfig(sdl2)
+BuildRequires:  python3
+BuildRequires:  desktop-file-utils
+Requires:       hicolor-icon-theme
 %if 0%{?suse_version}
 BuildRequires:  glibc-devel-static-32bit
 BuildRequires:  gcc-32bit
@@ -35,27 +46,40 @@ an ordinary process and answers its system calls itself, so a program built
 for BooleOS runs in a terminal without a virtual machine. Programs that
 draw, such as Raster, get a window (balun-gui, SDL2).
 
+The package also installs the programs of BooleOS %{booleos_version} (Raster,
+the shell, edit), with entries in the app menu that open them in Balun.
+
 %prep
 %autosetup -n %{name}-%{version}
+mkdir booleos
+tar -xzf %{SOURCE1} --strip-components=1 -C booleos
 
 %build
 %make_build
 %make_build gui
+make apps BOOLEOS=booleos
 
 %install
-install -Dm755 build/balun %{buildroot}%{_bindir}/balun
-install -Dm755 build/balun-gui %{buildroot}%{_bindir}/balun-gui
+make install DESTDIR=%{buildroot} PREFIX=%{_prefix} BINDIR=%{_bindir} DATADIR=%{_datadir}
 
 %check
 ./build/balun --version
+desktop-file-validate %{buildroot}%{_datadir}/applications/balun-*.desktop
 
 %files
 %license LICENSE
 %doc README.md CHANGELOG.md
 %{_bindir}/balun
 %{_bindir}/balun-gui
+%{_bindir}/balun-app
+%{_datadir}/balun/
+%{_datadir}/applications/balun-*.desktop
+%{_datadir}/icons/hicolor/scalable/apps/balun-*.svg
 
 %changelog
+* Sun Dec 13 2026 BooleSystems <theshannondev@gmail.com> - 0.5.0-1
+- Balun 0.5.0, see CHANGELOG.md
+
 * Sat Dec 12 2026 BooleSystems <theshannondev@gmail.com> - 0.4.0-1
 - Balun 0.4.0, see CHANGELOG.md
 

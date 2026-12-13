@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=BooleOS Shell
+GenericName=BooleOS shell
+Comment=The BooleOS shell in a terminal, running in Balun
+Exec=balun-app shell
+Icon=balun-shell
+Terminal=true
+Categories=System;Emulator;
+Keywords=BooleOS;Balun;shell;terminal;

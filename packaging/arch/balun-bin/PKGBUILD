@@ -2,27 +2,42 @@
 # Maintainer: BooleSystems <theshannondev@gmail.com>
 #
 # Installs the Balun binaries of the GitHub release: balun (static 32-bit
-# x86, needs no 32-bit libraries) and balun-gui (64-bit, SDL2).
+# x86, needs no 32-bit libraries) and balun-gui (64-bit, SDL2), plus the
+# programs of BooleOS $_booleos (Raster, the shell, edit) from the release's
+# balun-guests zip and the app menu entries from Balun's source.
 
 pkgname=balun-bin
 _pkgname=balun
-pkgver=0.4.0
+pkgver=0.5.0
 pkgrel=1
+_booleos=0.32.0
 pkgdesc="Run BooleOS programs on Linux (release binaries)"
 arch=('x86_64')
 url="https://github.com/BooleSystems/balun"
-license=('GPL-3.0-or-later')
-depends=('sdl2')
+license=('GPL-3.0-or-later' 'MIT')
+depends=('sdl2' 'hicolor-icon-theme')
 provides=("balun=$pkgver")
 conflicts=('balun')
 options=('!strip' '!debug')
 source=("balun-$pkgver::$url/releases/download/v$pkgver/balun-$pkgver-linux-i686"
-        "balun-gui-$pkgver::$url/releases/download/v$pkgver/balun-gui-$pkgver-linux-x86_64")
+        "balun-gui-$pkgver::$url/releases/download/v$pkgver/balun-gui-$pkgver-linux-x86_64"
+        "$_pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz"
+        "balun-guests-$_booleos.zip::$url/releases/download/v$pkgver/balun-guests-$_booleos.zip")
 noextract=("balun-$pkgver" "balun-gui-$pkgver")
 sha256sums=('e5d67e42af4baec98163ead6d324063c29d93d516802dc31b98e41f8e5cd7cf7'
-            '5e3cd016285ea80840c7260fffc6a4362fb697f9af62a4601a10ab796d26f2fc')
+            '5e3cd016285ea80840c7260fffc6a4362fb697f9af62a4601a10ab796d26f2fc'
+            'SKIP'
+            'SKIP')
 
 package() {
   install -Dm755 "balun-$pkgver" "$pkgdir/usr/bin/balun"
   install -Dm755 "balun-gui-$pkgver" "$pkgdir/usr/bin/balun-gui"
+  # what `make install` adds for the app menu (Makefile, desktop/)
+  local d="$_pkgname-$pkgver/desktop" g="balun-guests-$_booleos"
+  install -Dm755 "$d/balun-app" "$pkgdir/usr/bin/balun-app"
+  install -Dm644 -t "$pkgdir/usr/share/balun/booleos" \
+    "$g/ramfs.img" "$g/README.txt" "$g/LICENSE" "$g/COPYING"
+  install -Dm644 -t "$pkgdir/usr/share/balun/booleos/LICENSES" "$g"/LICENSES/*
+  install -Dm644 -t "$pkgdir/usr/share/applications" "$d"/*.desktop
+  install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" "$d"/icons/*.svg
 }

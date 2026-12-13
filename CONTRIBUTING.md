@@ -41,7 +41,10 @@ Balun follows BooleOS's releases, not its day-to-day work:
    BooleOS selftest has to pass every check, with no `--lenient`, and so do
    BooleOS's compatibility programs (`tools/compat`, run as `compat_*`
    cases). If BooleOS changed how it links programs (as 0.29 added
-   `-lgcc`), mirror it in `tools/build-guests.sh`.
+   `-lgcc`), mirror it in `tools/build-guests.sh`. Then
+   `tools/packaging.py booleos`: the packages install the programs of the
+   BooleOS release the new ABI belongs to (the app menu entries), and
+   `tests/desktop.sh ../BooleOS` checks them.
 4. Update the status table in `README.md` (Balun version, ABI, the BooleOS
    release it was tested against) and `CHANGELOG.md` (the `[Unreleased]`
    entries move under a new `## [X.Y.Z] - <summary>` heading), and run

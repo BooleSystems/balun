@@ -23,6 +23,8 @@
  *   move:X,Y     move the mouse to X,Y
  *   click:X,Y    move there and click the left button
  *   wait:MS      wait
+ *   size:W,H     resize the window to W x H, as if dragged
+ *   winsize:FILE once the window has its final shape, write "W H" to FILE
  * The keys and the mouse go through the same SDL events a real window
  * gets. With SDL_VIDEODRIVER=dummy this runs with no display at all.
  */
@@ -218,6 +220,85 @@ static void inject_mouse(Uint32 type, int x, int y) {
 
 static char *g_script, *g_step;          /* the steps left, NULL when done */
 static Uint32 g_wait_until;
+static SDL_Window *g_win;
+
+/* ── the window's shape ───────────────────────────────────────── */
+/* The window always has the framebuffer's shape (4:3), so the picture fills
+   it with no black bars at the sides or at the top. It opens at the
+   framebuffer's own size when that fits the screen, otherwise at the
+   largest 4:3 size that does. When the window is resized (by hand, or by a
+   compositor that makes it fit), it goes back to 4:3 once the resizing
+   stops: the side that changed the most decides the other. A maximized or
+   fullscreen window keeps the size it is given, with bars. If the window
+   manager does not take the size asked for (a tiling one), it is left as it
+   is. */
+#define SNAP_MS 250
+static int g_prev_w, g_prev_h;           /* the last 4:3 size */
+static int g_ask_w, g_ask_h;             /* the size asked for, 0 = none */
+static int g_refused_w, g_refused_h;     /* a size the window manager kept */
+static Uint32 g_snap_at;                 /* when to fix the shape, 0 = nothing to do */
+
+static void shape_of(int w, int h, int *ow, int *oh) {
+    int dw = w > g_prev_w ? w - g_prev_w : g_prev_w - w;
+    int dh = h > g_prev_h ? h - g_prev_h : g_prev_h - h;
+    if (dw * (int)GUI_HEIGHT >= dh * (int)GUI_WIDTH) {   /* the width moved more */
+        *ow = w;
+        *oh = (w * (int)GUI_HEIGHT + (int)GUI_WIDTH / 2) / (int)GUI_WIDTH;
+    } else {
+        *oh = h;
+        *ow = (h * (int)GUI_WIDTH + (int)GUI_HEIGHT / 2) / (int)GUI_HEIGHT;
+    }
+    if (*ow < 64) { *ow = 64; *oh = 48; }
+}
+
+static int is_shaped(int w, int h) {
+    int d = w * (int)GUI_HEIGHT - h * (int)GUI_WIDTH;
+    if (d < 0) d = -d;
+    return d <= (int)GUI_WIDTH;          /* within a pixel of 4:3 */
+}
+
+/* the size to open at: the framebuffer's, or smaller to fit the screen */
+static void opening_size(int *w, int *h) {
+    *w = (int)GUI_WIDTH;
+    *h = (int)GUI_HEIGHT;
+    SDL_Rect r;
+    const char *drv = SDL_GetCurrentVideoDriver();
+    if (drv && strcmp(drv, "dummy") == 0) return;     /* no screen to fit */
+    if (SDL_GetDisplayUsableBounds(0, &r) < 0 || r.w <= 0 || r.h <= 0) return;
+    int room_w = r.w - 16, room_h = r.h - 48;   /* the window's frame and title */
+    if (room_w >= *w && room_h >= *h) return;
+    if (room_w * (int)GUI_HEIGHT < room_h * (int)GUI_WIDTH) room_h = room_w * (int)GUI_HEIGHT / (int)GUI_WIDTH;
+    if (room_h < 240) room_h = 240;
+    *h = room_h;
+    *w = room_h * (int)GUI_WIDTH / (int)GUI_HEIGHT;
+}
+
+static void size_changed(Uint32 now) {
+    g_snap_at = now + SNAP_MS;
+    if (!g_snap_at) g_snap_at = 1;
+}
+
+static void fix_shape(Uint32 now) {
+    if (!g_win || !g_snap_at || now < g_snap_at) return;
+    g_snap_at = 0;
+    int w, h;
+    SDL_GetWindowSize(g_win, &w, &h);
+    Uint32 fl = SDL_GetWindowFlags(g_win);
+    if (fl & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) return;
+    if (g_ask_w) {                       /* the answer to our own resize */
+        int took = (w == g_ask_w && h == g_ask_h);
+        g_ask_w = g_ask_h = 0;
+        if (!took && !is_shaped(w, h)) { g_refused_w = w; g_refused_h = h; return; }
+    }
+    if (is_shaped(w, h)) { g_prev_w = w; g_prev_h = h; return; }
+    if (w == g_refused_w && h == g_refused_h) return;
+    int nw, nh;
+    shape_of(w, h, &nw, &nh);
+    g_ask_w = nw;
+    g_ask_h = nh;
+    SDL_SetWindowSize(g_win, nw, nh);
+    size_changed(now);                   /* look again once it has answered */
+}
 
 static void write_ppm(const char *file, SDL_Renderer *r) {
     static uint32_t px[GUI_WIDTH * GUI_HEIGHT];
@@ -265,6 +346,14 @@ static const char *script_step(Uint32 now, Uint32 last_change) {
         inject_mouse(SDL_MOUSEMOTION, x, y);
         inject_mouse(SDL_MOUSEBUTTONDOWN, x, y);
         inject_mouse(SDL_MOUSEBUTTONUP, x, y);
+    } else if (sscanf(step, "size:%d,%d", &x, &y) == 2) {
+        if (g_win) SDL_SetWindowSize(g_win, x, y);
+    } else if (strncmp(step, "winsize:", 8) == 0) {
+        if (g_snap_at || g_ask_w) return NULL;          /* still taking its shape */
+        int w = 0, h = 0;
+        if (g_win) SDL_GetWindowSize(g_win, &w, &h);
+        FILE *f = fopen(step + 8, "w");
+        if (f) { fprintf(f, "%d %d\n", w, h); fclose(f); }
     } else if (sscanf(step, "wait:%d", &x) == 1) {
         g_wait_until = now + (Uint32)x;
     } else if (step[0]) {
@@ -366,8 +455,13 @@ int main(int argc, char **argv) {
     while (!g->quit && supervisor_alive()) {
         uint32_t owner = g->owner_pid;
         if (owner && !win) {
+            int ow, oh;
+            opening_size(&ow, &oh);
             win = SDL_CreateWindow("BooleOS (Balun)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                   (int)GUI_WIDTH, (int)GUI_HEIGHT, SDL_WINDOW_RESIZABLE);
+                                   ow, oh, SDL_WINDOW_RESIZABLE);
+            g_win = win;
+            g_prev_w = ow;
+            g_prev_h = oh;
             if (win) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
             if (win && !ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
             if (ren) {
@@ -418,6 +512,9 @@ int main(int argc, char **argv) {
                     push(EV_KEY_UP, KEY_ESC, 0, 0, DEV_KEYBOARD, 0);
                 } else if (e.window.event == SDL_WINDOWEVENT_ENTER) {
                     g_synced = 0;
+                } else if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+                    size_changed(SDL_GetTicks());
+                    redraw = 1;
                 } else {
                     redraw = 1;
                 }
@@ -449,6 +546,7 @@ int main(int argc, char **argv) {
         }
 
         Uint32 now = SDL_GetTicks();
+        fix_shape(now);
         uint32_t f = __atomic_load_n(&g->frame_seq, __ATOMIC_ACQUIRE);
         if (f != seen_frame) { seen_frame = f; redraw = 1; last_change = now; }
         const char *shot = (shown && redraw == 0 && g_step) ? script_step(now, last_change) : NULL;

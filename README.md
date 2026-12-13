@@ -80,6 +80,30 @@ published.
 On Linux, `balun` and `balun-gui` have to sit in the same directory (balun
 looks for the window helper next to itself); every package does that.
 
+## In the app menu
+
+The packages (`.deb`, `.rpm`, Arch, and `make install` with `make apps`)
+also install the programs of the BooleOS release Balun goes with, and put
+three of them in the app menu, next to the rest of your apps: **Raster
+(BooleOS)**, the desktop, in a window, and **BooleOS Shell** and **BooleOS
+Edit**, in a terminal. Behind them is `balun-app NAME`, which runs any of
+those programs (`raster`, `shell`, `edit`, `cat`, ...) from
+`/usr/share/balun/booleos/ramfs.img`, with `~/.local/share/balun/disk`
+standing in for the BooleOS disk, so what you save there stays between
+runs.
+
+On Windows, Scoop puts the same three in the Start menu (Scoop Apps), and
+`balun-app NAME` works from a terminal; the disk is
+`%LOCALAPPDATA%\balun\disk`.
+
+From a source checkout:
+
+```
+tools/fetch-booleos.sh booleos-src      # the paired BooleOS release
+make && make gui && make apps BOOLEOS=booleos-src
+sudo make install PREFIX=/usr
+```
+
 ## Try Raster
 
 Each release also has `balun-guests-A.B.C.zip`: the programs of the
@@ -94,6 +118,8 @@ balun --ramfs ramfs.img raster.elf
 Raster, the BooleOS desktop, opens in a window. For the shell, with a
 directory standing in for the disk:
 `mkdir -p disk && balun --ramfs ramfs.img --disk disk shell.elf`.
+With a package installed (from 0.5.0) they are in the app menu instead:
+see "In the app menu".
 
 ## Building
 
@@ -237,8 +263,11 @@ a forked child) gets 2 seconds to finish and is then stopped.
   nothing can be done with them.
 - No USB or network devices. With no network card, `icmp_echo` returns
   -ENODEV and `ping` -1, as on a BooleOS machine without one.
-- The framebuffer is always 1024x768 at 32 bits, in a window that can be
-  resized (the picture is scaled). The mouse is the window's pointer: moves
+- The framebuffer is always 1024x768 at 32 bits. The window opens at that
+  size, or smaller when the screen has no room for it, and always keeps its
+  4:3 shape: after a resize it takes back that shape, so the picture fills
+  it with no black bars (a maximized or fullscreen window can still have
+  them). The mouse is the window's pointer: moves
   reach the program as relative moves, and each time a program takes the
   screen Balun first moves its pointer to the top left corner and then to
   where the window's pointer is.

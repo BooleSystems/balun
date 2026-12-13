@@ -33,7 +33,10 @@ else
 fi
 echo "guests: BooleOS $(sed -n 's/^#define BOOLEOS_VERSION *"\(.*\)"/\1/p' "$BOOLEOS/kernel/version.h") with $CC"
 
-make -s -C "$BOOLEOS/user" CC="$CC" OBJCOPY="$OBJCOPY" LD=ld BUILD="$OUT" all
+# Without the flags a package build exports (rpmbuild, dpkg-buildflags,
+# makepkg): those are for 64-bit host programs, not BooleOS ones.
+env -u CFLAGS -u CPPFLAGS -u LDFLAGS -u ASFLAGS -u LDLIBS \
+    make -s -C "$BOOLEOS/user" CC="$CC" OBJCOPY="$OBJCOPY" LD=ld BUILD="$OUT" all
 
 CFLAGS="-m32 -std=c99 -ffreestanding -fno-stack-protector -fno-builtin -mno-sse -mno-mmx -mno-80387 -nostdlib -O2 -I$BOOLEOS/user/lib -I$BOOLEOS/kernel -I$BOOLEOS/user/lib/arch/x86"
 LINK="$BOOLEOS/user/link.ld"

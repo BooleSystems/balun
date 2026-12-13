@@ -7,8 +7,14 @@
 #                   gcc and SDL2, see README.md)
 #   make guests     the BooleOS user programs, from a BooleOS checkout
 #                   (BOOLEOS=../BooleOS), into build/guests
+#   make apps       the programs behind the desktop entries: the ramfs image
+#                   of a BooleOS release (BOOLEOS=../BooleOS, see
+#                   tools/fetch-booleos.sh), into build/apps
 #   make test       build, then run the tests in tests/
-#   make install    copy balun (and balun-gui, if built) to $(DESTDIR)$(PREFIX)/bin
+#   make install    copy balun (and balun-gui, if built) to $(DESTDIR)$(PREFIX)/bin;
+#                   with build/apps, also the BooleOS programs, balun-app
+#                   and the desktop entries and icons (desktop/), so Raster
+#                   and the others show in the app menu
 #                   (Linux; PREFIX defaults to /usr/local)
 #   make clean
 #
@@ -38,6 +44,8 @@ WARN    := -Wall -Wextra -Wno-format-truncation
 PKG_CONFIG ?= pkg-config
 PREFIX  ?= /usr/local
 BINDIR  ?= $(PREFIX)/bin
+DATADIR ?= $(PREFIX)/share
+APPS    := $(BUILD)/apps
 
 ifeq ($(HOST),windows)
 ifeq ($(origin CC),default)
@@ -109,6 +117,9 @@ $(GUI): src/gui/balun-gui.c src/core/gui.h
 guests:
 	tools/build-guests.sh "$(BOOLEOS)" "$(BUILD)/guests"
 
+apps:
+	tools/build-apps.sh "$(BOOLEOS)" "$(APPS)"
+
 test: $(BALUN)
 	tests/run.sh "$(BALUN)" "$(BUILD)/guests"
 
@@ -120,8 +131,21 @@ install: $(BALUN)
 	install -d "$(DESTDIR)$(BINDIR)"
 	install -m 755 $(BALUN) "$(DESTDIR)$(BINDIR)/"
 	if [ -f $(GUI) ]; then install -m 755 $(GUI) "$(DESTDIR)$(BINDIR)/"; fi
+	if [ -f $(APPS)/ramfs.img ]; then \
+	    install -m 755 desktop/balun-app "$(DESTDIR)$(BINDIR)/" && \
+	    install -d "$(DESTDIR)$(DATADIR)/balun/booleos/LICENSES" \
+	        "$(DESTDIR)$(DATADIR)/applications" \
+	        "$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps" && \
+	    install -m 644 $(APPS)/ramfs.img $(APPS)/README.txt $(APPS)/LICENSE \
+	        $(APPS)/COPYING "$(DESTDIR)$(DATADIR)/balun/booleos/" && \
+	    install -m 644 $(APPS)/LICENSES/* "$(DESTDIR)$(DATADIR)/balun/booleos/LICENSES/" && \
+	    install -m 644 desktop/*.desktop "$(DESTDIR)$(DATADIR)/applications/" && \
+	    install -m 644 desktop/icons/*.svg "$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/"; \
+	else \
+	    echo "install: no $(APPS)/ramfs.img (make apps), so no desktop entries"; \
+	fi
 
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all gui guests test check-abi install clean
+.PHONY: all gui guests apps test check-abi install clean

@@ -40,8 +40,9 @@ jobs:
       - name: Install the build tools
         run: |
           if command -v zypper >/dev/null; then
-            zypper -n in rpm-build make git tar gzip gcc gcc-32bit \
-              glibc-devel-static-32bit 'pkgconfig(sdl2)'
+            zypper -n in rpm-build make git tar gzip curl gcc gcc-32bit \
+              glibc-devel-static-32bit 'pkgconfig(sdl2)' python3 desktop-file-utils \
+              hicolor-icon-theme
           else
             dnf -y install rpm-build make git 'dnf-command(builddep)'
           fi
@@ -64,6 +65,10 @@ jobs:
           balun --version
           test -x /usr/bin/balun-gui
           rpm -q --requires balun | grep -i sdl
+          # the app menu entries and the BooleOS programs behind them
+          test -f /usr/share/applications/balun-raster.desktop
+          test -f /usr/share/icons/hicolor/scalable/apps/balun-raster.svg
+          printf 'ls\nexit\n' | HOME=/tmp/h balun-app shell | grep -q bye
 
   deb:
     name: deb (${{ matrix.image }})
@@ -78,7 +83,8 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates git build-essential dpkg-dev debhelper gcc-multilib libsdl2-dev pkgconf
+            ca-certificates git build-essential dpkg-dev debhelper gcc-multilib libsdl2-dev pkgconf \
+            python3 curl desktop-file-utils
       - uses: actions/checkout@v4
       - name: Build the .deb
         run: dpkg-buildpackage -b -us -uc
@@ -88,6 +94,10 @@ jobs:
           balun --version
           test -x /usr/bin/balun-gui
           dpkg -s balun | grep -i '^Depends:.*sdl'
+          # the app menu entries and the BooleOS programs behind them
+          test -f /usr/share/applications/balun-raster.desktop
+          test -f /usr/share/icons/hicolor/scalable/apps/balun-raster.svg
+          printf 'ls\nexit\n' | HOME=/tmp/h balun-app shell | grep -q bye
 
   arch:
     runs-on: ubuntu-latest
@@ -96,7 +106,8 @@ jobs:
       - name: Install the build tools (with [multilib])
         run: |
           printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
-          pacman -Syu --noconfirm --needed base-devel git pkgconf sdl2 lib32-glibc lib32-gcc-libs
+          pacman -Syu --noconfirm --needed base-devel git pkgconf sdl2 lib32-glibc lib32-gcc-libs \
+            python hicolor-icon-theme
           useradd -m builder
       - uses: actions/checkout@v4
       - name: .SRCINFO matches the PKGBUILD
@@ -119,6 +130,10 @@ jobs:
           pacman -U --noconfirm /home/builder/balun/balun-*.pkg.tar.zst
           balun --version
           test -x /usr/bin/balun-gui
+          # the app menu entries and the BooleOS programs behind them
+          test -f /usr/share/applications/balun-raster.desktop
+          test -f /usr/share/icons/hicolor/scalable/apps/balun-raster.svg
+          printf 'ls\nexit\n' | HOME=/tmp/h balun-app shell | grep -q bye
       - name: Build balun-bin from the release (once it exists)
         run: |
           v=$(sed -n 's/^pkgver=//p' packaging/arch/balun-bin/PKGBUILD)
@@ -131,6 +146,10 @@ jobs:
           pacman -U --noconfirm /home/builder/balun-bin/balun-bin-*.pkg.tar.zst
           balun --version
           ! ldd /usr/bin/balun-gui | grep 'not found'
+          # the app menu entries and the BooleOS programs behind them
+          test -f /usr/share/applications/balun-raster.desktop
+          test -f /usr/share/icons/hicolor/scalable/apps/balun-raster.svg
+          printf 'ls\nexit\n' | HOME=/tmp/h balun-app shell | grep -q bye
 
   windows:
     runs-on: windows-latest
@@ -153,6 +172,14 @@ jobs:
           & "$scoop\shims\balun.exe" --version
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Test-Path "$scoop\apps\balun\current\balun-gui.exe")) { exit 1 }
+          # from the release with the Start menu shortcuts on: Raster in the
+          # menu, and balun-app runs the shell from the zip's booleos\
+          if ((Get-Content bucket/balun.json | ConvertFrom-Json).shortcuts) {
+            $menu = [Environment]::GetFolderPath("Programs") + "\Scoop Apps"
+            if (-not (Test-Path "$menu\Raster (BooleOS).lnk")) { Get-ChildItem $menu; exit 1 }
+            $out = "ls`nexit`n" | & "$scoop\shims\balun-app.cmd" shell
+            if (-not ($out -match "bye")) { $out; exit 1 }
+          }
       - name: Check the winget manifests
         shell: pwsh
         run: |

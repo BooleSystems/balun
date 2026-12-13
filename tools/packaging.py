@@ -7,22 +7,29 @@
                                      release, see below)
   tools/packaging.py version X.Y.Z   set the version everywhere, before the tag
                                      (src/core/balun.h too), except Scoop
+  tools/packaging.py booleos         set the BooleOS release whose programs the
+                                     packages install (tools/booleos-release.sh,
+                                     from src/core/abi.h) in the RPM spec and
+                                     the PKGBUILDs, after an ABI update
   tools/packaging.py hashes DIR      after the release: the sha256 of the files
                                      of the GitHub release (and the source
-                                     tarball, src.tar.gz) found in DIR go into
+                                     tarballs: Balun's as src.tar.gz, BooleOS's
+                                     as booleos.tar.gz) found in DIR go into
                                      the AUR PKGBUILDs, the Scoop manifest and
                                      the winget manifests
 
 Scoop reads bucket/balun.json straight from the stable branch, so it has to
 name files that exist: it moves to a new version only with `hashes`, once
-the release is out, and until then keeps the previous one.
+the release is out, and until then keeps the previous one. `hashes` writes
+it from packaging/scoop/balun.json, the manifest of the next release.
 
 The packages (see packaging/README.md):
   packaging/rpm/balun.spec            Fedora (COPR), openSUSE (OBS)
   debian/                             Debian, Ubuntu (.deb, OBS)
   packaging/obs/                      Debian, Ubuntu, openSUSE on OBS (apt, zypper)
   packaging/arch/balun{,-bin}/        Arch (AUR): PKGBUILD and .SRCINFO
-  bucket/balun.json                   Windows (Scoop)
+  bucket/balun.json                   Windows (Scoop), written from
+                                      packaging/scoop/balun.json
   packaging/winget/                   Windows (winget)
 """
 
@@ -58,6 +65,24 @@ def balun_version():
     return m.group(1)
 
 
+def booleos_release():
+    abi = read("src", "core", "abi.h")
+    maj = re.search(r"#define BALUN_ABI_MAJOR (\d+)", abi).group(1)
+    mnr = re.search(r"#define BALUN_ABI_MINOR (\d+)", abi).group(1)
+    return f"{maj}.{mnr}.0"
+
+
+def booleos_versions():
+    """the BooleOS release each package file installs the programs of"""
+    v = {}
+    v["packaging/rpm/balun.spec"] = re.search(r"^%global booleos_version (\S+)", read("packaging", "rpm", "balun.spec"), re.M).group(1)
+    for p in ("balun", "balun-bin"):
+        v[f"packaging/arch/{p}/PKGBUILD"] = re.search(r"^_booleos=(\S+)", read("packaging", "arch", p, "PKGBUILD"), re.M).group(1)
+    v["packaging/arch/balun/.SRCINFO"] = re.search(r"BooleOS-([0-9.]+)\.tar\.gz", read("packaging", "arch", "balun", ".SRCINFO")).group(1)
+    v["packaging/arch/balun-bin/.SRCINFO"] = re.search(r"balun-guests-([0-9.]+)\.zip", read("packaging", "arch", "balun-bin", ".SRCINFO")).group(1)
+    return v
+
+
 def package_versions():
     """the version each package file says, by file"""
     v = {}
@@ -90,9 +115,49 @@ def check():
     if bad:
         print("run tools/packaging.py version " + want)
         return 1
-    print(f"every package says {want}" +
+    b = booleos_release()
+    badb = {f: v for f, v in booleos_versions().items() if v != b}
+    for f, v in badb.items():
+        print(f"{f}: BooleOS {v}, but the ABI is BooleOS {b}'s")
+    if badb:
+        print("run tools/packaging.py booleos")
+        return 1
+    tmpl = json.loads(read("packaging", "scoop", "balun.json"))["version"]
+    if tmpl != want:
+        print(f"packaging/scoop/balun.json: {tmpl}, but BALUN_VERSION is {want}")
+        return 1
+    print(f"every package says {want}, with the programs of BooleOS {b}" +
           ("" if scoop == want else f"; Scoop stays on {scoop} until the {want} release (hashes)"))
     return 0
+
+
+def set_booleos():
+    b = booleos_release()
+    spec = read("packaging", "rpm", "balun.spec")
+    write(re.sub(r"^(%global booleos_version )\S+", rf"\g<1>{b}", spec, flags=re.M),
+          "packaging", "rpm", "balun.spec")
+    for p in ("balun", "balun-bin"):
+        pb = read("packaging", "arch", p, "PKGBUILD")
+        old = re.search(r"^_booleos=(\S+)", pb, re.M).group(1)
+        if old == b:
+            continue
+        si = read("packaging", "arch", p, ".SRCINFO")
+        pb = re.sub(r"^_booleos=\S+", f"_booleos={b}", pb, flags=re.M)
+        if p == "balun":
+            # the BooleOS tarball is the second source; its sum comes with `hashes`
+            sums = re.search(r"^sha256sums=\(([^)]*)\)", pb, re.M).group(1).split()
+            sums[1] = "'SKIP'"
+            body = ("\n" + " " * len("sha256sums=(")).join(sums)
+            pb = re.sub(r"^sha256sums=\([^)]*\)", f"sha256sums=({body})", pb, flags=re.M)
+            lines = si.split("\n")
+            k = [i for i, l in enumerate(lines) if l.startswith("\tsha256sums = ")][1]
+            lines[k] = "\tsha256sums = SKIP"
+            si = "\n".join(lines)
+        si = si.replace(f"BooleOS-{old}", f"BooleOS-{b}").replace(f"v{old}.tar.gz", f"v{b}.tar.gz")
+        si = si.replace(f"balun-guests-{old}", f"balun-guests-{b}")
+        write(pb, "packaging", "arch", p, "PKGBUILD")
+        write(si, "packaging", "arch", p, ".SRCINFO")
+    print(f"the packages install the programs of BooleOS {b}")
 
 
 def set_version(new):
@@ -134,6 +199,10 @@ def set_version(new):
             si = read("packaging", "arch", p, ".SRCINFO").replace(old, new)
             si = re.sub(r"(\tpkgrel = )\d+", r"\g<1>1", si)
             write(si, "packaging", "arch", p, ".SRCINFO")
+
+    sc = json.loads(read("packaging", "scoop", "balun.json"))
+    sc["version"] = new
+    write(json.dumps(sc, indent=4) + "\n", "packaging", "scoop", "balun.json")
 
     winget(new, None)
     print(f"version {new} set; after the release: tools/packaging.py hashes DIR")
@@ -192,8 +261,11 @@ def winget(v, zip_sha):
 
 def set_hashes(d):
     v = balun_version()
+    b = booleos_release()
     need = {
         "src": "src.tar.gz",
+        "booleos": "booleos.tar.gz",
+        "guests": f"balun-guests-{b}.zip",
         "lin": f"balun-{v}-linux-i686",
         "gui": f"balun-gui-{v}-linux-x86_64",
         "exe": "balun.exe",
@@ -214,14 +286,14 @@ def set_hashes(d):
         si = re.sub(r"(\tsha256sums = \S+\n)+", "".join(f"\tsha256sums = {x}\n" for x in values), si)
         write(si, "packaging", "arch", p, ".SRCINFO")
 
-    sums("balun", [s["src"]])
-    sums("balun-bin", [s["lin"], s["gui"]])
-    sc = json.loads(read("bucket", "balun.json"))
-    old = sc["version"]
+    sums("balun", [s["src"], s["booleos"]])
+    sums("balun-bin", [s["lin"], s["gui"], s["src"], s["guests"]])
+    # Scoop: the manifest of this release, from packaging/scoop/
+    sc = json.loads(read("packaging", "scoop", "balun.json"))
     sc["version"] = v
     arch = sc["architecture"]["64bit"]
-    arch["url"] = [u.replace(f"v{old}/", f"v{v}/") for u in arch["url"]]
-    arch["hash"] = [s["exe"], s["guiexe"]]
+    arch["url"] = f"{URL}/releases/download/v{v}/balun-{v}-windows.zip"
+    arch["hash"] = s["zip"]
     write(json.dumps(sc, indent=4) + "\n", "bucket", "balun.json")
     winget(v, s["zip"])
     print(f"hashes of the {v} release written")
@@ -232,6 +304,9 @@ def main(argv):
         return check()
     if len(argv) == 3 and argv[1] == "version":
         set_version(argv[2])
+        return 0
+    if len(argv) == 2 and argv[1] == "booleos":
+        set_booleos()
         return 0
     if len(argv) == 3 and argv[1] == "hashes":
         set_hashes(argv[2])

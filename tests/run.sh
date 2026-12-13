@@ -199,6 +199,43 @@ run raster_text 1 "" -- --ramfs "$G/ramfs.img" "$G/raster.elf" &&
 GUI_BIN="$(dirname "$BALUN")/balun-gui"
 [ -f "$GUI_BIN.exe" ] && GUI_BIN="$GUI_BIN.exe"
 
+# window_shape NAME MAX_W MAX_H: the window keeps the framebuffer's shape
+# (4:3, no black bars): it opens at 1024x768 or smaller to fit a MAX_W x
+# MAX_H screen, and after a resize to a size that is not 4:3 it goes back to
+# 4:3, the side that moved the most deciding the other.
+window_shape() {
+    local name=$1 maxw=$2 maxh=$3 d="$WORK/$1" why
+    mkdir -p "$d"
+    BALUN_GUI_TEST="winsize:$d/s1;size:1000,600;winsize:$d/s2;size:1200,700;winsize:$d/s3;key:esc"
+    if run "$name" 0 "" -- --ramfs "$G/ramfs.img" "$G/raster.elf"; then
+        if why=$(python3 - "$d" "$maxw" "$maxh" <<'PY'
+import sys
+d, maxw, maxh = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+try:
+    s = [tuple(map(int, open(f"{d}/s{i}").read().split())) for i in (1, 2, 3)]
+except (OSError, ValueError) as e:
+    print(f"no window size: {e}"); sys.exit(1)
+for w, h in s:
+    if abs(w * 768 - h * 1024) > 1024:
+        print(f"{w}x{h} is not 4:3 (sizes {s})"); sys.exit(1)
+w, h = s[0]
+if (w, h) != (1024, 768) and (w > maxw or h > maxh - 40):
+    print(f"opened at {w}x{h} on a {maxw}x{maxh} screen"); sys.exit(1)
+if (w, h) != (1024, 768) and maxw >= 1100 and maxh >= 900:
+    print(f"opened at {w}x{h}, 1024x768 fits"); sys.exit(1)
+if s[1][0] != 1000 and s[1][1] != 600:
+    print(f"resized to 1000x600, now {s[1]}"); sys.exit(1)
+if s[2] != (1200, 900):
+    print(f"resized to 1200x700, now {s[2]}, not 1200x900"); sys.exit(1)
+print(" ".join(f"{w}x{h}" for w, h in s))
+PY
+        ); then
+            ok "$name"; echo "      $why"
+        else bad "$name" "$why"; fi
+    fi
+    BALUN_GUI_TEST=""
+}
+
 # raster_pictures NAME DRIVER: Raster in a window, which must come up with
 # SDL's video driver DRIVER; selection by keyboard, then by the mouse, then
 # a click on the exit tile (the last one). The pointer goes to the first
@@ -238,6 +275,7 @@ if [ -f "$GUI_BIN" ]; then
     saved_display=${DISPLAY-} saved_wayland=${WAYLAND_DISPLAY-} saved_driver=${SDL_VIDEODRIVER-}
     export SDL_VIDEODRIVER=dummy
     raster_pictures raster_gui dummy
+    window_shape window_dummy 100000 100000
 
     # the selftest with a framebuffer, so its fb_* checks run against a window
     D=$(new_disk)
@@ -268,9 +306,21 @@ if [ -f "$GUI_BIN" ]; then
             export DISPLAY=:77 WAYLAND_DISPLAY=balun-test
             # both there: Wayland
             raster_pictures gui_wayland wayland
+            window_shape window_wayland 1280 1024
             # no Wayland session: X11
             unset WAYLAND_DISPLAY
             raster_pictures gui_x11 x11
+            window_shape window_x11 1280 1024
+            # a screen 1024x768 does not fit in (a 1366x768 laptop, or 1920x1080
+            # at 150%): the window opens smaller, still 4:3
+            Xvfb :78 -screen 0 1280x720x24 -nolisten tcp >"$WORK/xvfb-small.log" 2>&1 &
+            small_pid=$!
+            for _ in $(seq 100); do [ -S /tmp/.X11-unix/X78 ] && break; sleep 0.1; done
+            export DISPLAY=:78
+            window_shape window_small 1280 720
+            export DISPLAY=:77
+            kill $small_pid 2>/dev/null
+            wait $small_pid 2>/dev/null
             # the person's own SDL_VIDEODRIVER wins over the order
             export WAYLAND_DISPLAY=balun-test SDL_VIDEODRIVER=x11
             BALUN_GUI_TEST="key:esc"

@@ -8,6 +8,29 @@
   release Balun was tested against (Raster, the shell and the others) with
   their `ramfs.img`, built from that BooleOS tag (`tools/guests-pack.sh`),
   so Raster can be tried without a toolchain. README: "Try Raster".
+- BooleOS programs in the app menu: the `.deb`, `.rpm` and Arch packages,
+  and `make install` after the new `make apps`, install the programs of the
+  BooleOS release Balun goes with (`tools/booleos-release.sh`, from the
+  ABI) and desktop entries with icons for Raster, the shell and edit
+  (`desktop/`). `balun-app NAME` runs them, with
+  `~/.local/share/balun/disk` as the disk. On Windows the zip carries them
+  in `booleos\` with `balun-app.cmd`, and Scoop adds Start menu shortcuts.
+  `tests/desktop.sh` (in CI) validates the entries and runs them; the
+  package jobs check them after installing.
+- `tools/packaging.py booleos`, and `check` now also checks the BooleOS
+  release in the RPM spec and the PKGBUILDs.
+
+### Changed
+
+- The window keeps the framebuffer's 4:3 shape, so there are no black bars
+  beside the picture: it opens at 1024x768, or at the largest 4:3 size that
+  fits a smaller screen, and goes back to 4:3 after a resize, unless it is
+  maximized or fullscreen. New test steps `size:` and `winsize:` and the
+  `window_*` cases check it with SDL's dummy driver, X11 (also on a
+  1280x720 screen) and Wayland.
+- The Scoop manifest installs the Windows zip, from
+  `packaging/scoop/balun.json` (written to `bucket/` with the release).
+- The version is 0.5.0, for the release with BooleOS 0.33.
 
 ### Changed
 

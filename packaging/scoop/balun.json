@@ -1,0 +1,46 @@
+{
+    "version": "0.5.0",
+    "description": "Run BooleOS programs on Windows",
+    "homepage": "https://github.com/BooleSystems/balun",
+    "license": "GPL-3.0-or-later",
+    "notes": [
+        "balun-gui.exe opens the window for BooleOS programs that draw, such as Raster.",
+        "Raster, the BooleOS shell and edit are in the Start menu (Scoop Apps); balun-app NAME runs them too.",
+        "What they save goes to %LOCALAPPDATA%\\balun\\disk."
+    ],
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/BooleSystems/balun/releases/download/v0.4.0/balun-0.4.0-windows.zip",
+            "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+    },
+    "bin": [
+        "balun.exe",
+        "balun-app.cmd"
+    ],
+    "shortcuts": [
+        [
+            "balun-app.cmd",
+            "Raster (BooleOS)",
+            "raster"
+        ],
+        [
+            "balun-app.cmd",
+            "BooleOS Shell",
+            "shell"
+        ],
+        [
+            "balun-app.cmd",
+            "BooleOS Edit",
+            "edit"
+        ]
+    ],
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/BooleSystems/balun/releases/download/v$version/balun-$version-windows.zip"
+            }
+        }
+    }
+}

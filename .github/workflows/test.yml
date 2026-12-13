@@ -47,7 +47,7 @@ jobs:
       - name: Install the 32-bit toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-multilib python3 libsdl2-dev pkg-config xvfb weston
+          sudo apt-get install -y gcc-multilib python3 libsdl2-dev pkg-config xvfb weston desktop-file-utils
 
       - name: Build Balun
         run: make clean && make && make gui
@@ -70,6 +70,9 @@ jobs:
           BALUN_REQUIRE_GUI: "1"
           BALUN_REQUIRE_DISPLAYS: "1"
         run: make test
+
+      - name: The app menu entries (make apps, make install, balun-app)
+        run: tests/desktop.sh booleos
 
   windows:
     name: windows (BooleOS ${{ matrix.booleos }})
