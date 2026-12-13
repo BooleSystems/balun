@@ -178,6 +178,8 @@ int pages_prepare_write(uint32_t addr, uint32_t len) {
 
 uint32_t pages_refcount(uint32_t addr) {
     int i = page_index(addr);
+    /* the mem_reserve() block is not counted here: one holder */
+    if (i < 0 && g_slot >= 0 && guest_ptr_valid(addr, 1)) return 1;
     if (i < 0 || g_slot < 0 || !guest_ptr_valid(addr, 1)) return NOS_ERR(NOS_EFAULT);
     ft_lock();
     uint32_t f = g_ft->map[g_slot][i];

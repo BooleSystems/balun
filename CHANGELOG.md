@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added
+
+- The BooleOS 0.34 ABI: `mem_reserve()` (50), one block of zeroed memory
+  per program at 0x10000000, up to 64 MB, kept by a `fork()` child and gone
+  after `exec()`; and `sleep()` (51), at least the given milliseconds (0
+  gives up the CPU). `pageref()` on that block answers 1.
+
+### Changed
+
+- On Windows, `balun.exe` is linked at 0x20000000 instead of 0x10000000, so
+  the `mem_reserve()` block has its address free; every guest process
+  reserves that window too, and `fork()` copies it.
+
 ### Fixed
 
 - The README's status section and version table stopped at 0.4.0; they now

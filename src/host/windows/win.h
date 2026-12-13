@@ -37,7 +37,12 @@
    on the next 64 KB boundary, as reservations do. */
 #define GUEST_WIN_LO   0x00800000u
 #define GUEST_WIN_HI   0x02010000u
-/* Guest code lives below this; balun.exe is linked at 0x10000000. */
+/* The second guest window, for the mem_reserve() block (BooleOS 0.34),
+   reserved the same way. */
+#define GUEST_RES_LO   MEM_RESERVE_BASE
+#define GUEST_RES_HI   (MEM_RESERVE_BASE + MEM_RESERVE_MAX)
+/* Guest code lives below this; balun.exe is linked at 0x20000000, above
+   the mem_reserve() window. */
 #define GUEST_TRAP_TOP 0x08000000u
 /* Windows hands an exception to user mode on the stack that was in use, the
    guest's: about 1.5 KB under its esp. Pages under the 8 KB guest stack are

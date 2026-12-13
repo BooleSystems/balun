@@ -200,14 +200,14 @@ static void reserve_free(HANDLE p, uint32_t lo, uint32_t hi) {
     }
 }
 
-/* the guest's committed pages, with their protection */
-static int copy_guest(HANDLE p) {
-    uint32_t a = GUEST_WIN_LO;
-    while (a < GUEST_WIN_HI) {
+/* the guest's committed pages in [lo, hi), with their protection */
+static int copy_window(HANDLE p, uint32_t lo, uint32_t hi) {
+    uint32_t a = lo;
+    while (a < hi) {
         MEMORY_BASIC_INFORMATION mi;
         if (!VirtualQuery((void *)(uintptr_t)a, &mi, sizeof(mi))) return -1;
         uint32_t end = (uint32_t)(uintptr_t)mi.BaseAddress + (uint32_t)mi.RegionSize;
-        if (end > GUEST_WIN_HI) end = GUEST_WIN_HI;
+        if (end > hi) end = hi;
         if (mi.State == MEM_COMMIT) {
             void *at = (void *)(uintptr_t)a;
             DWORD old;
@@ -221,12 +221,20 @@ static int copy_guest(HANDLE p) {
     return 0;
 }
 
+static int copy_guest(HANDLE p) {
+    if (copy_window(p, GUEST_WIN_LO, GUEST_WIN_HI) < 0) return -1;
+    return copy_window(p, GUEST_RES_LO, GUEST_RES_HI);
+}
+
 static int setup_child(HANDLE p, int mode) {
     /* 1. the guest window, then what must sit at fixed addresses (the
        heap, the shared memory), then everything else under 0x08000000 */
     void *w = VirtualAllocEx(p, (void *)(uintptr_t)GUEST_WIN_LO, GUEST_WIN_HI - GUEST_WIN_LO,
                              MEM_RESERVE, PAGE_NOACCESS);
     if (w != (void *)(uintptr_t)GUEST_WIN_LO) return -1;
+    w = VirtualAllocEx(p, (void *)(uintptr_t)GUEST_RES_LO, GUEST_RES_HI - GUEST_RES_LO,
+                       MEM_RESERVE, PAGE_NOACCESS);
+    if (w != (void *)(uintptr_t)GUEST_RES_LO) return -1;
     if (g_ar_base) {
         if (VirtualAllocEx(p, g_ar_base, ARENA_SIZE, MEM_RESERVE, PAGE_READWRITE) != g_ar_base) return -1;
         if (g_ar_commit && !VirtualAllocEx(p, g_ar_base, g_ar_commit, MEM_COMMIT, PAGE_READWRITE)) return -1;

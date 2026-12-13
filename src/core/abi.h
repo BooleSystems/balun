@@ -16,7 +16,7 @@
 
 /* The BooleOS syscall ABI this Balun implements (kernel/abi_note.h). */
 #define BALUN_ABI_MAJOR 0
-#define BALUN_ABI_MINOR 32
+#define BALUN_ABI_MINOR 34
 
 /* System call numbers (kernel/syscall.h). MinGW's stdio.h has a SYS_OPEN
    of its own; BooleOS's wins here. */
@@ -70,7 +70,9 @@
 #define SYS_DISK_IO       47
 #define SYS_DISK_FORMAT   48
 #define SYS_BOOT_IMAGE    49
-#define SYS_COUNT         50   /* one past the highest number */
+#define SYS_MEM_RESERVE   50
+#define SYS_SLEEP         51
+#define SYS_COUNT         52   /* one past the highest number */
 
 /* Error codes (kernel/nos_errno.h, ABI 0.31). A call that fails returns
    minus one of these; the numbers are Linux's for the same meaning. */
@@ -166,6 +168,11 @@ _Static_assert(sizeof(nos_disk_format_t) == 40, "nos_disk_format_t is 40 bytes i
 #define USER_STACK_VIRT   0x02000000u
 #define USER_STACK_SIZE   0x2000u
 #define EXEC_MAX_FILE_SIZE 0x01000000u
+/* mem_reserve() (kernel/mem_reserve.h, kernel/syscall.c, ABI 0.34): one
+   block of zeroed memory per program, at a fixed address far above the
+   program and its stack. */
+#define MEM_RESERVE_BASE  0x10000000u
+#define MEM_RESERVE_MAX   (64u * 1024u * 1024u)
 #define ELF_MAX_PHNUM     64
 
 /* Kernel limits that programs can see (kernel/process.h, kernel/syscall.c). */

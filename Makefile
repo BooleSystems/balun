@@ -57,7 +57,7 @@ BALUN   := $(BUILD)/balun.exe
 WINFLAGS := -fno-common -fno-stack-protector -D__USE_MINGW_ANSI_STDIO=1
 CFLAGS_CORE := -std=c11 -O2 -g $(WARN) $(WINFLAGS) -Dmain=balun_main $(EXTRA_CFLAGS)
 CFLAGS_HOST := -std=gnu11 -O2 -g $(WARN) $(WINFLAGS) $(EXTRA_CFLAGS)
-LDFLAGS := -static -Wl,--image-base,0x10000000 -Wl,--disable-dynamicbase \
+LDFLAGS := -static -Wl,--image-base,0x20000000 -Wl,--disable-dynamicbase \
            -Wl,--large-address-aware \
            -Wl,--wrap=malloc,--wrap=free,--wrap=calloc,--wrap=realloc
 LDLIBS  := -lwinmm

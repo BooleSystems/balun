@@ -54,7 +54,9 @@ static void scratch_give_back(void) {
 }
 
 int host_map_fixed(uint32_t addr, uint32_t len) {
-    if (addr < GUEST_WIN_LO || addr + len > GUEST_WIN_HI || addr + len < addr) return -1;
+    if (addr + len < addr) return -1;
+    if (!(addr >= GUEST_WIN_LO && addr + len <= GUEST_WIN_HI) &&
+        !(addr >= GUEST_RES_LO && addr + len <= GUEST_RES_HI)) return -1;
     /* a page the guest stack's scratch holds goes back to the guest */
     for (uint32_t a = addr & ~0xFFFu; a < addr + len; a += 0x1000u) {
         if (a >= SCRATCH_LO && a < USER_STACK_VIRT) {

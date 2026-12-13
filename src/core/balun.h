@@ -143,6 +143,7 @@ int  guest_load(const uint8_t *data, uint32_t size, const elf_info_t *info, uint
 void guest_start(const uint8_t *data, uint32_t size, const elf_info_t *info) __attribute__((noreturn));
 /* Drops the current program's memory (exec in a forked child). */
 void guest_unmap_all(void);
+uint32_t guest_mem_reserve(uint32_t bytes);
 /* Leaves the guest process with code; the supervisor reaps it. */
 void guest_exit(int code) __attribute__((noreturn));
 

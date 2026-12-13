@@ -15,7 +15,7 @@
 gproc_t g_self;
 
 /* ── guest memory map ─────────────────────────────────────────── */
-#define MAX_REGIONS (ELF_MAX_PHNUM + 2)
+#define MAX_REGIONS (ELF_MAX_PHNUM + 3)   /* + the stack and the mem_reserve() block */
 typedef struct { uint32_t start, end; } region_t;   /* page aligned, end exclusive */
 static region_t g_reg[MAX_REGIONS];
 static int g_nreg;
@@ -66,6 +66,22 @@ void guest_unmap_all(void) {
     for (int i = 0; i < g_nreg; i++)
         host_unmap(g_reg[i].start, g_reg[i].end - g_reg[i].start);
     g_nreg = 0;
+}
+
+/* mem_reserve(bytes) (BooleOS 0.34, kernel/syscall.c): one block of zeroed
+   memory per program at MEM_RESERVE_BASE. The kernel keeps 4 MB of its
+   page allocator free; the host has no such limit to mirror, so a block
+   the host cannot map is -ENOMEM. A fork() child has its parent's block
+   (the host copies it with the rest), and a new program starts without
+   one, as on BooleOS. */
+uint32_t guest_mem_reserve(uint32_t bytes) {
+    if (bytes == 0 || bytes > MEM_RESERVE_MAX) return NOS_ERR(NOS_EINVAL);
+    if (page_mapped(MEM_RESERVE_BASE)) return NOS_ERR(NOS_EEXIST);
+    uint32_t len = (bytes + 0xFFFu) & ~0xFFFu;
+    if (map_range(MEM_RESERVE_BASE, MEM_RESERVE_BASE + len) < 0) return NOS_ERR(NOS_ENOMEM);
+    proc_ent_t *me = ptab_self();
+    if (me) me->pages += len >> 12;
+    return MEM_RESERVE_BASE;
 }
 
 int guest_load(const uint8_t *data, uint32_t size, const elf_info_t *info, uint32_t *entry) {

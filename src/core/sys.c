@@ -46,6 +46,7 @@ static const char *const g_names[SYS_COUNT] = {
     [SYS_CLOCK] = "clock", [SYS_ICMP_ECHO] = "icmp_echo", [SYS_SEEK] = "seek",
     [SYS_DISK_INFO] = "disk_info", [SYS_DISK_IO] = "disk_io",
     [SYS_DISK_FORMAT] = "disk_format", [SYS_BOOT_IMAGE] = "boot_image",
+    [SYS_MEM_RESERVE] = "mem_reserve", [SYS_SLEEP] = "sleep",
 };
 
 const char *sys_name(uint32_t num) {
@@ -639,6 +640,15 @@ static void put_hex_n(uint32_t v, int digits) {
 }
 
 /* pci_print_list() of kernel/drivers/pci.c, same layout */
+/* sleep(ms) (BooleOS 0.34): at least ms milliseconds; 0 gives up the CPU. */
+static uint32_t sys_sleep(uint32_t ms) {
+    if (ms == 0) { host_yield(); return 0; }
+    set_waiting(1);
+    host_sleep_ms(ms);
+    set_waiting(0);
+    return 0;
+}
+
 static uint32_t sys_pci_list(void) {
     for (unsigned i = 0; i < PCI_COUNT; i++) {
         const pci_dev_t *d = &g_pci[i];
@@ -722,6 +732,8 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
     case SYS_DISK_IO:      return sys_disk_io(a);
     case SYS_DISK_FORMAT:  return sys_disk_format(a);
     case SYS_BOOT_IMAGE:   return sys_boot_image(a, b, c);
+    case SYS_MEM_RESERVE:  return guest_mem_reserve(a);
+    case SYS_SLEEP:        return sys_sleep(a);
     default:
         /* like the kernel: -ENOSYS, and a line in the serial log only */
         serial_log("[SYSCALL] unknown number: %u (pid %u)\n", num, my_pid());
