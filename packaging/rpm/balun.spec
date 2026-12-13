@@ -5,7 +5,7 @@
 # The BooleOS release whose programs (Raster, the shell, edit) the package
 # installs for the app menu: tools/booleos-release.sh, checked by
 # tools/packaging.py
-%global booleos_version 0.32.0
+%global booleos_version 0.34.0
 
 Name:           balun
 Version:        0.5.2
