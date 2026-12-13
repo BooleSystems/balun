@@ -14,5 +14,5 @@ if not exist "%here%booleos\ramfs.img" (
     echo balun-app: no BooleOS programs in %here%booleos ^(ramfs.img^) 1>&2
     exit /b 1
 )
-"%here%balun.exe" --ramfs "%here%booleos\ramfs.img" --disk "%disk%" %*
+"%here%balun.exe" --ramfs "%here%booleos\ramfs.img" %*
 exit /b %ERRORLEVEL%

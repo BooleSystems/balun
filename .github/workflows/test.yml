@@ -122,3 +122,17 @@ jobs:
         env:
           BALUN_REQUIRE_GUI: "1"
         run: make test HOST=windows
+
+      - name: The Start menu launcher (balun-app.cmd)
+        shell: pwsh
+        run: |
+          # laid out as in the release zip: balun.exe, balun-app.cmd, booleos\ramfs.img
+          $d = "$env:RUNNER_TEMP\app"
+          New-Item -ItemType Directory -Force "$d\booleos" | Out-Null
+          Copy-Item build\balun.exe, desktop\balun-app.cmd $d
+          Copy-Item build\guests\ramfs.img "$d\booleos\"
+          $env:USERPROFILE = "$env:RUNNER_TEMP\home"
+          New-Item -ItemType Directory -Force $env:USERPROFILE | Out-Null
+          $out = "ls`nexit`n" | & "$d\balun-app.cmd" shell 2>&1 | Out-String
+          if (-not ($out -match "bye")) { $out; exit 1 }
+          if (-not (Test-Path "$env:USERPROFILE\BooleOS\README.TXT")) { $out; exit 1 }

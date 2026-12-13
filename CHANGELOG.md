@@ -13,6 +13,17 @@
   the taskbar or dock shows the program's own entry, with its name and
   icon, instead of balun-gui. The desktop entries say StartupWMClass to
   match.
+
+### Fixed
+
+- On Windows, balun-app.cmd (the Start menu shortcuts of Scoop) still
+  passed an empty --disk, so Raster, the shell and edit stopped with
+  "--disk : not a directory" in 0.5.0 and 0.5.1. Now they use the default
+  disk, %USERPROFILE%\BooleOS, and the Windows CI runs the launcher as the
+  zip lays it out.
+
+### Tested
+
 - Tested against BooleOS 0.33.0 (its closing commit, before the tag): the
   same ABI (0.32) and the same user programs as 0.32.0, so nothing new to
   support; selftest 48/48. The programs Balun installs stay 0.32.0's.
