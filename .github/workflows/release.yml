@@ -170,12 +170,15 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - name: Install the build tools (with [multilib])
+      - uses: actions/checkout@v4
+      # the PKGBUILD's own depends and makedepends, so this list never falls
+      # behind it (0.5.0's first run lacked hicolor-icon-theme)
+      - name: Install the build tools (with [multilib]) and what the PKGBUILD needs
         run: |
           printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
-          pacman -Syu --noconfirm --needed base-devel pkgconf sdl2 lib32-glibc lib32-gcc-libs
+          pacman -Syu --noconfirm --needed base-devel
+          (. packaging/arch/balun/PKGBUILD && pacman -S --noconfirm --needed "${depends[@]}" "${makedepends[@]}")
           useradd -m builder
-      - uses: actions/checkout@v4
       - name: Build, install and run the package
         run: |
           v=${TAG#v}

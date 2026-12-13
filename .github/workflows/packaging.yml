@@ -106,10 +106,16 @@ jobs:
       - name: Install the build tools (with [multilib])
         run: |
           printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
-          pacman -Syu --noconfirm --needed base-devel git pkgconf sdl2 lib32-glibc lib32-gcc-libs \
-            python hicolor-icon-theme
+          pacman -Syu --noconfirm --needed base-devel git
           useradd -m builder
       - uses: actions/checkout@v4
+      # what the PKGBUILDs ask for, the way release.yml installs it, so a
+      # dependency missing there fails here first
+      - name: Install what the PKGBUILDs need
+        run: |
+          for p in balun balun-bin; do
+            (. packaging/arch/$p/PKGBUILD && pacman -S --noconfirm --needed "${depends[@]}" "${makedepends[@]}")
+          done
       - name: .SRCINFO matches the PKGBUILD
         run: |
           for p in balun balun-bin; do

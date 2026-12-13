@@ -9,6 +9,10 @@
   host's mouse cursor while it is over the window (SDL hides it only there,
   on X11, Wayland and Windows), where both cursors used to show. The
   `window_*` test cases check it (new `cursor:` test step).
+- The release workflow's Arch job installs what the PKGBUILD lists
+  (`depends`, `makedepends`), and so does the packaging check, so the two
+  cannot drift apart: 0.5.0's first release run stopped at the missing
+  `hicolor-icon-theme`, which only the packaging check installed.
 
 ## [0.5.0] - app menu, a 4:3 window, a default disk
 
@@ -49,7 +53,7 @@ Tested against BooleOS 0.32.0 (stable), on Linux and on Windows: selftest
   1280x720 screen) and Wayland.
 - The Scoop manifest installs the Windows zip, from
   `packaging/scoop/balun.json` (written to `bucket/` with the release).
-- The version is 0.5.0, for the release with BooleOS 0.33.
+- The version is 0.5.0.
 
 ### Changed
 
