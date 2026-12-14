@@ -26,7 +26,7 @@ source=("balun-$pkgver::$url/releases/download/v$pkgver/balun-$pkgver-linux-i686
 noextract=("balun-$pkgver" "balun-gui-$pkgver")
 sha256sums=('2e27de021e7ddc0c2480af4ac28cd4916084e551e99eb65feaeadd7fa3c88303'
             '7f43159fb7488ba25c1bf23486d74b6cd6ba820cc2fa4151866acea73edef01b'
-            '376c2c956cda07951fbee2b75263307cde31b9c67d7c9da6503c6fad1e496790'
+            'f9d411b7547d614826820f507c5d34367b04ed07b07a00acf62c11d8d3bf0743'
             '5891e543ddb45416cd7aedc35387df6d22fa0fe51fab2d98e704823c55e23ba7')
 
 package() {

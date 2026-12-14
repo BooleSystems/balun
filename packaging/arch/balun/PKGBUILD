@@ -23,7 +23,7 @@ conflicts=('balun-bin')
 options=('!lto' '!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz"
         "BooleOS-$_booleos.tar.gz::https://github.com/BooleSystems/BooleOS/archive/v$_booleos.tar.gz")
-sha256sums=('376c2c956cda07951fbee2b75263307cde31b9c67d7c9da6503c6fad1e496790'
+sha256sums=('f9d411b7547d614826820f507c5d34367b04ed07b07a00acf62c11d8d3bf0743'
             'bf55777121f8d40590359c38554bee30df0fd507d135f0412eac1a6eb876f4fd')
 
 build() {
