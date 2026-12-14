@@ -6,6 +6,11 @@
 
 - `SECURITY.md`: how to report a vulnerability in private.
 
+### Changed
+
+- Branches follow BooleOS's split: `nightly` -> `current` -> `stable`.
+- The status table in `README.md` has one row per BooleOS ABI.
+
 ## [0.6.0] - the BooleOS 0.34 ABI
 
 ### Added

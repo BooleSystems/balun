@@ -26,17 +26,13 @@ see Balun's disk as a 32 MB FAT16 ATA disk whose volume is always mounted,
 so raw sector access and formatting are refused as BooleOS refuses them on
 a mounted disk, and `install` says so; Balun never writes raw sectors.
 
-| Balun | BooleOS ABI | Tested against          |
-|-------|-------------|-------------------------|
-| 0.1.0 | 0.28        | BooleOS 0.28.0-nightly  |
-| 0.1.1 | 0.28        | BooleOS 0.28.0 (stable) |
-| 0.2.0 | 0.29        | BooleOS 0.29.0 (stable) |
-| 0.3.0 | 0.31        | BooleOS 0.31.0 (stable), Linux and Windows |
-| 0.4.0 | 0.32        | BooleOS 0.32.0 (stable), Linux and Windows |
-| 0.5.0 | 0.32        | BooleOS 0.32.0 (stable), Linux and Windows |
-| 0.5.1 | 0.32        | BooleOS 0.32.0 (stable), Linux and Windows |
-| 0.5.2 | 0.32        | BooleOS 0.33.0, Linux and Windows          |
-| 0.6.0 | 0.34        | BooleOS 0.34.0 (stable), Linux and Windows |
+| BooleOS ABI | Balun          | Tested against |
+|-------------|----------------|----------------|
+| 0.28        | 0.1.0 to 0.1.1 | BooleOS 0.28.0 |
+| 0.29        | 0.2.0          | BooleOS 0.29.0 |
+| 0.31        | 0.3.0          | BooleOS 0.31.0, Linux and Windows |
+| 0.32        | 0.4.0 to 0.5.2 | BooleOS 0.32.0 and 0.33.0, Linux and Windows |
+| 0.34        | 0.6.0          | BooleOS 0.34.0, Linux and Windows |
 
 Each Balun release targets the latest BooleOS release (BooleOS's `stable`
 branch). On every new BooleOS stable version Balun's CI runs against it, and

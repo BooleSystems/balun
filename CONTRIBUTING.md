@@ -20,6 +20,17 @@ Balun follows BooleOS's releases, not its day-to-day work:
   release. Its log says which system calls and which ABI version the next
   Balun version will need.
 
+## Branches
+
+As in BooleOS, code moves up one layer at a time: `nightly` -> `current` ->
+`stable`, the default branch.
+
+- `nightly`: day-to-day work.
+- `current`: only commits whose CI passed on `nightly`, as a fast-forward.
+- `stable`: only what is released, from `current`. Tags and releases come out
+  of it, and the release workflow commits the package hashes to it; merge
+  `stable` back into `nightly` and `current` after a release.
+
 ## Version numbers
 
 - PATCH (0.1.0 -> 0.1.1): fixes in Balun itself. A re-test against a new
@@ -45,16 +56,18 @@ Balun follows BooleOS's releases, not its day-to-day work:
    `tools/packaging.py booleos`: the packages install the programs of the
    BooleOS release the new ABI belongs to (the app menu entries), and
    `tests/desktop.sh ../BooleOS` checks them.
-4. Update the status table in `README.md` (Balun version, ABI, the BooleOS
-   release it was tested against) and `CHANGELOG.md` (the `[Unreleased]`
+4. Update the status table in `README.md` (one row per BooleOS ABI, oldest
+   first: the Balun versions for it and the BooleOS releases they were tested
+   against) and `CHANGELOG.md` (the `[Unreleased]`
    entries move under a new `## [X.Y.Z] - <summary>` heading), and run
    `tools/packaging.py version X.Y.Z`: it sets `BALUN_VERSION` in
    `src/core/balun.h` and the version of every package
    ([packaging/README.md](packaging/README.md)) except Scoop's, which
    moves to the new version with the release (step 6), since Scoop installs
    straight from `stable`.
-5. Push to `stable` and wait for the `linux (BooleOS stable)` and
-   `windows (BooleOS stable)` CI jobs to pass.
+5. Push to `nightly`, then promote to `current` and to `stable`, waiting on
+   each branch for the `linux (BooleOS stable)` and `windows (BooleOS stable)`
+   CI jobs to pass.
 6. Tag `vX.Y.Z` on that commit and publish its GitHub release. The release
    workflow adds the binaries, the `.deb`, the `.rpm` and the Windows zip,
    writes the sha256 of the files into the package manifests on `stable`,
