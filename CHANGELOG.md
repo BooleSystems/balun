@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `SECURITY.md`: how to report a vulnerability in private.
+
 ## [0.6.0] - the BooleOS 0.34 ABI
 
 ### Added
