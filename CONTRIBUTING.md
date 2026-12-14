@@ -39,6 +39,14 @@ As in BooleOS, code moves up one layer at a time: `nightly` -> `current` ->
   calls), or something Balun could not do before: a new host operating
   system or a new kind of device (0.3.0: Windows and the window).
 
+## Before every release
+
+Update the status table in `README.md` before tagging, for every release,
+a PATCH included: the new Balun version is in the row of its BooleOS ABI
+(a new row for a new ABI), with the BooleOS releases it was tested against.
+Open the file and read the table before the tag. A new BooleOS release that
+needs no new Balun version also goes into the table.
+
 ## Updating Balun to a new BooleOS stable release
 
 1. Check out BooleOS at its new `stable` head and run
