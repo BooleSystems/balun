@@ -10,9 +10,6 @@
 
 - Branches follow BooleOS's split: `nightly` -> `current` -> `stable`.
 - The status table in `README.md` has one row per BooleOS ABI.
-- Balun 0.6.0 tested against BooleOS 0.34.1, on Linux and Windows.
-- `CONTRIBUTING.md`: every release updates the status table in `README.md`
-  before the tag.
 
 ## [0.6.0] - the BooleOS 0.34 ABI
 

@@ -32,7 +32,7 @@ a mounted disk, and `install` says so; Balun never writes raw sectors.
 | 0.29        | 0.2.0          | BooleOS 0.29.0 |
 | 0.31        | 0.3.0          | BooleOS 0.31.0, Linux and Windows |
 | 0.32        | 0.4.0 to 0.5.2 | BooleOS 0.32.0 and 0.33.0, Linux and Windows |
-| 0.34        | 0.6.0          | BooleOS 0.34.0 and 0.34.1, Linux and Windows |
+| 0.34        | 0.6.0          | BooleOS 0.34.0, Linux and Windows |
 
 Each Balun release targets the latest BooleOS release (BooleOS's `stable`
 branch). On every new BooleOS stable version Balun's CI runs against it, and
