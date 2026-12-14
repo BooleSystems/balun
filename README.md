@@ -11,14 +11,14 @@ planned for after BooleOS 1.0.
 
 ## Status
 
-Balun 0.5.2 implements every system call of the BooleOS 0.32 ABI and is
-tested against BooleOS 0.33.0, on Linux and on Windows. Text-mode programs
+Balun 0.6.0 implements every system call of the BooleOS 0.34 ABI and is
+tested against BooleOS 0.34.0, on Linux and on Windows. Text-mode programs
 work: `hello`, `init`, `cat`, `forktest` and the shell (`ls`, `cd`, `mkdir`,
 `cat`, `run`, `ps`, `lspci`, pipes, background programs). So does Raster,
 the BooleOS desktop, in a window with the keyboard and the mouse. The
-BooleOS selftest passes all 48 of the checks it runs, and so do the binary
+BooleOS selftest passes all 50 of the checks it runs, and so do the binary
 compatibility programs BooleOS keeps in `tools/compat` (programs built for
-0.27 to 0.32). A crash in a program other than the first ends only that
+0.27 to 0.34). A crash in a program other than the first ends only that
 program, as on BooleOS 0.30. Programs start with `argc`, `argv` and an empty
 `envp`, clean registers and a fresh floating point state, and `seek` moves
 a file's position, as on BooleOS 0.31. The installer's disk calls (0.32)
@@ -36,6 +36,7 @@ a mounted disk, and `install` says so; Balun never writes raw sectors.
 | 0.5.0 | 0.32        | BooleOS 0.32.0 (stable), Linux and Windows |
 | 0.5.1 | 0.32        | BooleOS 0.32.0 (stable), Linux and Windows |
 | 0.5.2 | 0.32        | BooleOS 0.33.0, Linux and Windows          |
+| 0.6.0 | 0.34        | BooleOS 0.34.0 (stable), Linux and Windows |
 
 Each Balun release targets the latest BooleOS release (BooleOS's `stable`
 branch). On every new BooleOS stable version Balun's CI runs against it, and

@@ -9,7 +9,7 @@
 # from BooleOS's source, for the entries it puts in the app menu.
 
 pkgname=balun
-pkgver=0.5.2
+pkgver=0.6.0
 pkgrel=1
 _booleos=0.34.0
 pkgdesc="Run BooleOS programs on Linux"

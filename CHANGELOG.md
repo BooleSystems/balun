@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - the BooleOS 0.34 ABI
+
 ### Added
 
 - The BooleOS 0.34 ABI: `mem_reserve()` (50), one block of zeroed memory
@@ -19,6 +21,12 @@
 
 - The README's status section and version table stopped at 0.4.0; they now
   go up to 0.5.2.
+
+### Tested
+
+- Tested against BooleOS 0.34.0, on Linux and on Windows: selftest 50/50 and
+  the compatibility programs of 0.27 to 0.34. The programs Balun installs are
+  0.34.0's.
 
 ## [0.5.2] - the program's name on its window
 

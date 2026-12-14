@@ -1,6 +1,6 @@
 pkgbase = balun-bin
 	pkgdesc = Run BooleOS programs on Linux (release binaries)
-	pkgver = 0.5.2
+	pkgver = 0.6.0
 	pkgrel = 1
 	url = https://github.com/BooleSystems/balun
 	arch = x86_64
@@ -8,16 +8,16 @@ pkgbase = balun-bin
 	license = MIT
 	depends = sdl2
 	depends = hicolor-icon-theme
-	provides = balun=0.5.2
+	provides = balun=0.6.0
 	conflicts = balun
-	noextract = balun-0.5.2
-	noextract = balun-gui-0.5.2
+	noextract = balun-0.6.0
+	noextract = balun-gui-0.6.0
 	options = !strip
 	options = !debug
-	source = balun-0.5.2::https://github.com/BooleSystems/balun/releases/download/v0.5.2/balun-0.5.2-linux-i686
-	source = balun-gui-0.5.2::https://github.com/BooleSystems/balun/releases/download/v0.5.2/balun-gui-0.5.2-linux-x86_64
-	source = balun-0.5.2.tar.gz::https://github.com/BooleSystems/balun/archive/v0.5.2.tar.gz
-	source = balun-guests-0.34.0.zip::https://github.com/BooleSystems/balun/releases/download/v0.5.2/balun-guests-0.34.0.zip
+	source = balun-0.6.0::https://github.com/BooleSystems/balun/releases/download/v0.6.0/balun-0.6.0-linux-i686
+	source = balun-gui-0.6.0::https://github.com/BooleSystems/balun/releases/download/v0.6.0/balun-gui-0.6.0-linux-x86_64
+	source = balun-0.6.0.tar.gz::https://github.com/BooleSystems/balun/archive/v0.6.0.tar.gz
+	source = balun-guests-0.34.0.zip::https://github.com/BooleSystems/balun/releases/download/v0.6.0/balun-guests-0.34.0.zip
 	sha256sums = bd52d83372a04516930560e03ad14f8e76adb600ea1c1992e58a7b322f0946de
 	sha256sums = 7f43159fb7488ba25c1bf23486d74b6cd6ba820cc2fa4151866acea73edef01b
 	sha256sums = 466111e41b71a2b9f63d7dab1463746ec39cfa432ad695ea34361145b3c1a469
