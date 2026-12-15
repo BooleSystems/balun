@@ -3,8 +3,9 @@
  *
  * Copied by hand from the BooleOS tree (kernel/syscall.h, kernel/abi_note.h,
  * kernel/input_event.h, kernel/nos_errno.h, kernel/clock_ping.h,
- * kernel/exec.c, kernel/elf.h, kernel/syscall.c, kernel/disk_api.h) at
- * BooleOS 0.32.0 (ABI 0.32: the installer's disk calls).
+ * kernel/exec.c, kernel/elf.h, kernel/syscall.c, kernel/disk_api.h,
+ * kernel/wait_status.h, kernel/file_info.h, kernel/spawn.h, kernel/sysinfo.h)
+ * at BooleOS 1.0.0-rc.1 (ABI 1.0, the frozen one).
  * tools/check-abi.sh compares the syscall numbers, the error codes and the
  * ABI version with a BooleOS checkout, and CI runs it, so a renumbered or
  * new call shows up as a failed check instead of a silent difference.
@@ -15,8 +16,12 @@
 #include <stdint.h>
 
 /* The BooleOS syscall ABI this Balun implements (kernel/abi_note.h). */
-#define BALUN_ABI_MAJOR 0
-#define BALUN_ABI_MINOR 34
+#define BALUN_ABI_MAJOR 1
+#define BALUN_ABI_MINOR 0
+/* The oldest ABI a program may be built for (kernel/abi_note.h): the freeze
+   refuses every program from before 1.0, and one without the note. */
+#define BALUN_ABI_OLDEST_MAJOR 1
+#define BALUN_ABI_OLDEST_MINOR 0
 
 /* System call numbers (kernel/syscall.h). MinGW's stdio.h has a SYS_OPEN
    of its own; BooleOS's wins here. */
@@ -26,7 +31,6 @@
 #define SYS_YIELD          3
 #define SYS_GETPID         4
 #define SYS_READ           5
-#define SYS_UPTIME         6
 #define SYS_MEMINFO        7
 #define SYS_PS             8
 #define SYS_KILL           9
@@ -57,7 +61,6 @@
 #define SYS_PAGEREF       34
 #define SYS_UNLINK        35
 #define SYS_RMDIR         36
-#define SYS_PING          37
 #define SYS_USB_LIST      38
 #define SYS_INPUT_EVENT   39
 #define SYS_FB_INFO       40
@@ -72,14 +75,21 @@
 #define SYS_BOOT_IMAGE    49
 #define SYS_MEM_RESERVE   50
 #define SYS_SLEEP         51
-#define SYS_COUNT         52   /* one past the highest number */
+#define SYS_WAIT_STATUS   52
+#define SYS_STAT          53
+#define SYS_DIR_READ      54
+#define SYS_SPAWN         55
+#define SYS_SYSINFO       56
+#define SYS_RENAME        57
+#define SYS_COUNT         58   /* one past the highest number */
 
-/* Error codes (kernel/nos_errno.h, ABI 0.31). A call that fails returns
+/* Error codes (kernel/nos_errno.h, ABI 1.0). A call that fails returns
    minus one of these; the numbers are Linux's for the same meaning. */
 #define NOS_EPERM          1
 #define NOS_ENOENT         2
 #define NOS_ESRCH          3
 #define NOS_EIO            5
+#define NOS_E2BIG          7
 #define NOS_ENOEXEC        8
 #define NOS_EBADF          9
 #define NOS_EAGAIN        11
@@ -94,7 +104,9 @@
 #define NOS_EMFILE        24
 #define NOS_ENOSPC        28
 #define NOS_ESPIPE        29
+#define NOS_EPIPE         32
 #define NOS_ERANGE        34
+#define NOS_ENAMETOOLONG  36
 #define NOS_ENOSYS        38
 #define NOS_ENOTEMPTY     39
 #define NOS_ETIMEDOUT    110
@@ -120,6 +132,68 @@ typedef struct {
     uint64_t rtt_ns;      /* out */
 } nos_echo_t;
 _Static_assert(sizeof(nos_echo_t) == 24, "nos_echo_t is 24 bytes in the ABI");
+
+/* SYS_WAIT_STATUS (kernel/wait_status.h). */
+#define NOS_END_EXIT    1
+#define NOS_END_KILLED  2
+#define NOS_END_FAULT   3
+#define NOS_WAIT_NOHANG 1u
+#define NOS_WAIT_CTRL_C 2u
+typedef struct {
+    uint32_t size;
+    uint32_t pid;
+    uint32_t how;            /* NOS_END_* */
+    int32_t  code;
+} nos_wait_status_t;
+_Static_assert(sizeof(nos_wait_status_t) == 16, "nos_wait_status_t is 16 bytes in the ABI");
+
+/* SYS_STAT and SYS_DIR_READ (kernel/file_info.h). */
+#define NOS_FILE_REGULAR 1
+#define NOS_FILE_DIR     2
+#define NOS_FILE_BOOT    1u
+#define NOS_NAME_MAX     255
+typedef struct {
+    uint32_t size;
+    uint32_t type;           /* NOS_FILE_REGULAR or NOS_FILE_DIR */
+    uint32_t flags;          /* NOS_FILE_BOOT or 0 */
+    uint32_t reserved;
+    uint64_t bytes;
+} nos_stat_t;
+_Static_assert(sizeof(nos_stat_t) == 24, "nos_stat_t is 24 bytes in the ABI");
+typedef struct {
+    uint32_t size;
+    uint32_t type;
+    uint32_t flags;
+    uint32_t reserved;
+    uint64_t bytes;
+    char     name[NOS_NAME_MAX + 1];
+} nos_dirent_t;
+_Static_assert(sizeof(nos_dirent_t) == 280, "nos_dirent_t is 280 bytes in the ABI");
+
+/* SYS_SPAWN (kernel/spawn.h). */
+typedef struct {
+    uint32_t size;
+    uint32_t flags;          /* must be 0 */
+    uint64_t name;
+    uint64_t arg;            /* 0 for none */
+    int32_t  stdin_fd;       /* -1: the keyboard */
+    int32_t  stdout_fd;      /* -1: the screen */
+    int32_t  stderr_fd;      /* -1, or the same as stdout_fd */
+    uint32_t reserved;       /* must be 0 */
+} nos_spawn_t;
+_Static_assert(sizeof(nos_spawn_t) == 40, "nos_spawn_t is 40 bytes in the ABI");
+
+/* SYS_SYSINFO (kernel/sysinfo.h). */
+typedef struct {
+    uint32_t size;
+    uint32_t procs;
+    uint32_t procs_max;
+    uint32_t page_size;
+    uint64_t mem_total;
+    uint64_t mem_free;
+    uint64_t kheap_free;
+} nos_sysinfo_t;
+_Static_assert(sizeof(nos_sysinfo_t) == 40, "nos_sysinfo_t is 40 bytes in the ABI");
 
 /* The installer's disk calls (kernel/disk_api.h, ABI 0.32). */
 #define NOS_DISK_PRESENT  0x1u
@@ -180,14 +254,25 @@ _Static_assert(sizeof(nos_disk_format_t) == 40, "nos_disk_format_t is 40 bytes i
 #define PROCESS_NAME_MAX  24
 #define FD_PER_PROC       8
 #define FD_BASE           3
-#define USER_STR_MAX      64    /* copy_user_str(): 63 characters and the NUL */
-#define EXEC_ARG_MAX      64
-#define GETCWD_MAX        128
+#define FAT_PATH_MAX      255   /* bytes of a path or a name (kernel/fs/fat16.h) */
+#define USER_STR_MAX      256   /* a user string: 255 bytes and the NUL, else -ENAMETOOLONG */
+#define EXEC_ARG_MAX      256   /* the exec() argument and its NUL */
+#define GETCWD_MAX        256
+#define EXIT_LOG          64    /* how the last 64 processes ended, for wait_status() */
+#define APP_ARCH_FILE     "I686.BAPP"   /* what NAME.APP runs (arch_cpu.h) */
 #define WRITE_FILE_MAX    (64u * 1024u)
 
 /* ABI note (kernel/abi_note.h). */
-#define NT_BOOLEOS_ABI    1
+#define NT_BOOLEOS_ABI    1   /* 0.28 to 0.34: two 32-bit numbers */
+#define NT_BOOLEOS_APP    2   /* 1.0 on: key/value entries */
 #define BOOLEOS_NOTE_NAME "BooleOS"
+#define NOS_NOTE_ABI      1
+#define NOS_NOTE_NAME     2
+#define NOS_NOTE_VERSION  3
+#define NOS_NOTE_REQUIRES 4
+#define NOS_REQ_SCREEN    (1u << 0)
+#define NOS_REQ_SSE2      (1u << 1)
+#define NOS_REQ_KNOWN     (NOS_REQ_SCREEN | NOS_REQ_SSE2)
 
 /* Deflection input event (kernel/input_event.h). */
 typedef struct {

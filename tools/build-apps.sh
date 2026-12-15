@@ -13,9 +13,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 v=$(sed -n 's/^#define BOOLEOS_VERSION *"\([^"]*\)".*/\1/p' "$BOOLEOS/kernel/version.h")
 [ -n "$v" ] || { echo "no BOOLEOS_VERSION in $BOOLEOS/kernel/version.h" >&2; exit 1; }
 want=$("$here/tools/booleos-release.sh")
-case $v in
-    *-*) echo "build-apps: BooleOS $v is not a release; the packages ship $want" >&2 ;;
-esac
+[ "$v" = "$want" ] || echo "build-apps: this is BooleOS $v; the packages ship $want" >&2
 rm -rf "$OUT"
 mkdir -p "$OUT"
 "$here/tools/build-guests.sh" "$BOOLEOS" "$OUT/build" >/dev/null

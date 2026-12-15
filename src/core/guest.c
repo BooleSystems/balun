@@ -46,7 +46,7 @@ int guest_str(uint32_t addr, char *buf, uint32_t max) {
         buf[i] = c;
         if (c == '\0') break;
     }
-    buf[i] = '\0';
+    if (i == max - 1) { buf[0] = '\0'; return -2; }
     return 0;
 }
 
@@ -117,7 +117,7 @@ int guest_load(const uint8_t *data, uint32_t size, const elf_info_t *info, uint3
 }
 
 /* ── the start stack (BooleOS 0.31) ───────────────────────────── */
-#define START_ARGV_MAX 33
+#define START_ARGV_MAX 129
 #define START_TOP      (USER_STACK_VIRT + USER_STACK_SIZE)
 
 /* kernel/exec.c, exec_build_start_stack(): argc, argv and an empty envp at
@@ -129,8 +129,8 @@ uint32_t start_stack_build(uint8_t page[4096], const char *name, const char *arg
     uint32_t va_top = START_TOP, va_page = va_top - 4096;
     uint32_t nlen = 0, alen = 0;
     memset(page, 0, 4096);
-    while (name[nlen] && nlen < 63) nlen++;
-    while (arg && arg[alen] && alen < 63) alen++;
+    while (name[nlen] && nlen < FAT_PATH_MAX) nlen++;
+    while (arg && arg[alen] && alen < EXEC_ARG_MAX - 1) alen++;
 
     uint32_t str_va = (va_top - (nlen + 1) - (alen + 1)) & ~3u;
     uint8_t *str = page + (str_va - va_page);
@@ -190,6 +190,7 @@ void guest_start(const uint8_t *data, uint32_t size, const elf_info_t *info) {
    fault there ends the session with the fault's exit code. */
 void core_guest_fault(const char *what, uint32_t eip, uint32_t addr, int code) {
     proc_ent_t *me = ptab_self();
+    if (me) me->end_how = NOS_END_FAULT;
     gui_release_mine();                    /* the kernel takes the screen back before it prints */
     if (!me || me->pid == 1) {
         balun_err("%s (pid %u) crashed: %s, eip=0x%08x, address=0x%08x\n",
@@ -218,6 +219,9 @@ void guest_exit(int code) {
     gui_release_mine();                    /* process_exit() gives the screen back */
     fs_close_all();
     proc_ent_t *me = ptab_self();
-    if (me) ptab_release(me);
+    if (me) {
+        if (!me->end_how) { me->end_how = NOS_END_EXIT; me->end_code = code; }
+        ptab_release(me);
+    }
     host_exit(code);
 }

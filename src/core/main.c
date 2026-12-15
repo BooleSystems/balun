@@ -80,7 +80,8 @@ static int show_info(const char *path) {
     case ABI_OK:       printf("BooleOS ABI %u.%u", maj, min); break;
     case ABI_OK_OLDER: printf("BooleOS ABI %u.%u (older than this Balun's %u.%u)", maj, min,
                               BALUN_ABI_MAJOR, BALUN_ABI_MINOR); break;
-    case ABI_NO_NOTE:  printf("no BooleOS ABI note (built before 0.28?)"); break;
+    case ABI_TOO_OLD:  printf("BooleOS ABI %u.%u (from before 1.0: recompile it)", maj, min); break;
+    case ABI_MISSING:  printf("no BooleOS ABI note (from before 1.0: recompile it)"); break;
     case ABI_TOO_NEW:  printf("BooleOS ABI %u.%u (newer than this Balun's %u.%u)", maj, min,
                               BALUN_ABI_MAJOR, BALUN_ABI_MINOR); break;
     default:           printf("damaged BooleOS ABI note"); break;
@@ -183,7 +184,8 @@ int main(int argc, char **argv) {
         static char nm[PROCESS_NAME_MAX];
         snprintf(nm, sizeof(nm), "%s", base_name(prog));
         size_t l = strlen(nm);
-        if (l > 4 && strcmp(nm + l - 4, ".elf") == 0) nm[l - 4] = 0;
+        if (l > 5 && strcmp(nm + l - 5, ".bapp") == 0) nm[l - 5] = 0;
+        else if (l > 4 && strcmp(nm + l - 4, ".elf") == 0) nm[l - 4] = 0;
         name = nm;
     } else {
         r = fs_read_whole(prog, &data, &size);
@@ -191,11 +193,12 @@ int main(int argc, char **argv) {
     if (r == -NOS_ENOENT) { balun_err("%s: not found\n", prog); return BALUN_EXIT_NOT_FOUND; }
     if (r < 0)            { balun_err("%s: empty, too large or unreadable\n", prog); return BALUN_EXIT_LOAD; }
 
-    uint32_t maj = 0, min = 0;
-    int abi = elf_abi(data, size, &maj, &min);
-    if (abi == ABI_NO_NOTE)
-        balun_err("warning: %s has no BooleOS ABI note (built before 0.28?)\n", name);
-    else if (abi == ABI_OK_OLDER)
+    uint32_t maj = 0, min = 0, req = 0;
+    int abi = elf_abi_req(data, size, &maj, &min, &req);
+    if (abi == ABI_TOO_OLD || abi == ABI_MISSING) {
+        balun_err("%s is from an old version of BooleOS (before 1.0): recompile it\n", name);
+        return BALUN_EXIT_LOAD;
+    } else if (abi == ABI_OK_OLDER)
         balun_err("warning: %s was built for an older BooleOS ABI (%u.%u)\n", name, maj, min);
     else if (abi == ABI_TOO_NEW) {
         balun_err("%s needs BooleOS ABI %u.%u; this Balun implements %u.%u\n",
@@ -214,6 +217,12 @@ int main(int argc, char **argv) {
     /* the window helper, before the session: it must not be one of the
        session's processes (host.h, host_gui_open) */
     if (gui_start(g_opts.gui, name) < 0) return BALUN_EXIT_LOAD;
+    const char *why;
+    if (exec_missing(req, &why)) {
+        balun_err("%s%s\n", why + strlen("[EXEC] "), name);
+        gui_stop();
+        return BALUN_EXIT_LOAD;
+    }
 
     fflush(stdout);
     con_init();

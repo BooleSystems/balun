@@ -2,14 +2,43 @@
 
 ## [Unreleased]
 
+## [0.7.0] - the BooleOS 1.0 ABI
+
+For BooleOS 1.0.0-rc.1, the first release candidate. **Programs built for
+BooleOS before 1.0 no longer run**, as on BooleOS itself: recompile them, or
+stay on Balun 0.6.0.
+
 ### Added
 
+- The BooleOS 1.0 ABI: `wait_status()` (52), `stat()` (53), `dir_read()`
+  (54), `spawn()` (55), `sysinfo()` (56) and `rename()` (57).
+  `wait_status()` with `NOS_WAIT_CTRL_C` ends the program on Ctrl+C when
+  Balun runs on a terminal.
+- Long file names: 1 to 255 printable ASCII characters, kept as written and
+  matched without regard to case, instead of upper-case 8.3 names. The 8.3
+  aliases of long names do not exist on Balun's disk.
+- The key/value ABI note, with what a program requires (a screen, SSE2), and
+  app directories (`NAME.APP/I686.BAPP`).
 - `SECURITY.md`: how to report a vulnerability in private.
 
 ### Changed
 
+- A program without the note, or built for an ABI older than 1.0, is refused
+  (exit code 126).
+- As in BooleOS 1.0: `uptime()` (6) and `ping()` (37) are gone; strings and
+  arguments go up to 255 bytes and are never cut (`-ENAMETOOLONG`,
+  `-E2BIG`); `getarg()` answers `-ERANGE` for a small buffer; a write to a
+  pipe nobody reads is `-EPIPE`; `gotoxy()` off the screen and `pci_find()`
+  above 0xFFFF are `-EINVAL`.
+- BooleOS programs are now `NAME.bapp`.
 - Branches follow BooleOS's split: `nightly` -> `current` -> `stable`.
 - The status table in `README.md` has one row per BooleOS ABI.
+
+### Tested
+
+- Tested against BooleOS 1.0.0-rc.1, on Linux and on Windows: selftest 52/52,
+  the 1.0 compatibility program, and a 0.34 program refused. The programs
+  Balun installs are 1.0.0-rc.1's.
 
 ## [0.6.0] - the BooleOS 0.34 ABI
 

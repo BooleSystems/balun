@@ -11,20 +11,18 @@ planned for after BooleOS 1.0.
 
 ## Status
 
-Balun 0.6.0 implements every system call of the BooleOS 0.34 ABI and is
-tested against BooleOS 0.34.0, on Linux and on Windows. Text-mode programs
+Balun 0.7.0 implements every system call of the BooleOS 1.0 ABI and is tested
+against BooleOS 1.0.0-rc.1, on Linux and on Windows. Text-mode programs
 work: `hello`, `init`, `cat`, `forktest` and the shell (`ls`, `cd`, `mkdir`,
-`cat`, `run`, `ps`, `lspci`, pipes, background programs). So does Raster,
-the BooleOS desktop, in a window with the keyboard and the mouse. The
-BooleOS selftest passes all 50 of the checks it runs, and so do the binary
-compatibility programs BooleOS keeps in `tools/compat` (programs built for
-0.27 to 0.34). A crash in a program other than the first ends only that
-program, as on BooleOS 0.30. Programs start with `argc`, `argv` and an empty
-`envp`, clean registers and a fresh floating point state, and `seek` moves
-a file's position, as on BooleOS 0.31. The installer's disk calls (0.32)
-see Balun's disk as a 32 MB FAT16 ATA disk whose volume is always mounted,
-so raw sector access and formatting are refused as BooleOS refuses them on
-a mounted disk, and `install` says so; Balun never writes raw sectors.
+`mv`, `cat`, `run`, `ps`, `lspci`, pipes, background programs). So does
+Raster, the BooleOS desktop, in a window with the keyboard and the mouse. The
+BooleOS selftest passes all 52 of the checks it runs, and so does the binary
+compatibility program BooleOS keeps in `tools/compat` for 1.0. A crash in a
+program other than the first ends only that program. Files have long names,
+as on BooleOS 1.0. The installer's disk calls see Balun's disk as a 32 MB
+FAT16 ATA disk whose volume is always mounted, so raw sector access and
+formatting are refused as BooleOS refuses them on a mounted disk, and
+`install` says so; Balun never writes raw sectors.
 
 | BooleOS ABI | Balun          | Tested against |
 |-------------|----------------|----------------|
@@ -33,6 +31,7 @@ a mounted disk, and `install` says so; Balun never writes raw sectors.
 | 0.31        | 0.3.0          | BooleOS 0.31.0, Linux and Windows |
 | 0.32        | 0.4.0 to 0.5.2 | BooleOS 0.32.0 and 0.33.0, Linux and Windows |
 | 0.34        | 0.6.0          | BooleOS 0.34.0, Linux and Windows |
+| 1.0         | 0.7.0          | BooleOS 1.0.0-rc.1, Linux and Windows |
 
 Each Balun release targets the latest BooleOS release (BooleOS's `stable`
 branch). On every new BooleOS stable version Balun's CI runs against it, and
@@ -41,10 +40,12 @@ something Balun has to support (a new ABI, new or changed system calls).
 BooleOS's `nightly` is only watched, as a warning of what the next release
 will change. The steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Every BooleOS program built since 0.28 carries an ABI note. `balun --info
-PROGRAM` prints the ABI a program was built for. A program built for a newer
-ABI than Balun's is refused (exit code 126); one built for an older ABI, or
-with no note at all (built before 0.28), runs with a warning.
+Every BooleOS program carries an ABI note. `balun --info PROGRAM` prints the
+ABI a program was built for. A program built for a newer ABI than Balun's is
+refused (exit code 126), and so is one built before BooleOS 1.0, as BooleOS
+itself refuses it: recompile it, or use Balun 0.6.0 with BooleOS 0.34. A
+release of Balun paired with a BooleOS release candidate is a pre-release on
+GitHub, and the package managers stay on the version before it.
 
 ## Installing
 
@@ -111,11 +112,11 @@ and the others) with the ramfs image they boot with, so nothing has to be
 built. Unzip it and, from its directory:
 
 ```
-balun --ramfs ramfs.img raster.elf
+balun --ramfs ramfs.img raster.bapp
 ```
 
 Raster, the BooleOS desktop, opens in a window. The shell is
-`balun --ramfs ramfs.img shell.elf`; what it saves goes to `~/BooleOS`
+`balun --ramfs ramfs.img shell.bapp`; what it saves goes to `~/BooleOS`
 (from 0.5.0; see "The disk").
 With a package installed (from 0.5.0) they are in the app menu instead:
 see "In the app menu".
@@ -194,7 +195,7 @@ the one argument string the program reads with `nos_getarg()`.
 
 | Option | What it does |
 |--------|--------------|
-| `--disk DIR` | a directory that stands in for the FAT16 disk (8.3 names, case-insensitive) |
+| `--disk DIR` | a directory that stands in for the FAT16 disk (long names, case-insensitive) |
 | `--temp-disk` | a new, empty disk, deleted when the session ends |
 | `--no-disk` | no disk at all |
 | `--ramfs PATH` | the ramfs: a `ramfs.img` (as BooleOS builds it) or a directory of files |
@@ -214,15 +215,16 @@ Without `--disk`, the disk is the `BooleOS` folder in your home folder
 `BALUN_DISK`. Balun makes it the first time, with a `README.TXT` saying
 what it is, and prints the folder it uses on one line. It is a folder of
 its own and not your home folder itself, because BooleOS programs make and
-delete files on the disk (the selftest does) and only see 8.3 names
-(`NAME.EXT`). Files you copy in there show up in BooleOS; files a program
-saves stay for the next run. `--temp-disk` gives a throwaway disk instead,
+delete files on the disk (the selftest does). Files you copy in there show
+up in BooleOS if a FAT disk could hold their name (printable ASCII, none of
+`\ / : * ? " < > |`, not ending in a dot or a space; case does not matter);
+files a program saves stay for the next run. `--temp-disk` gives a throwaway disk instead,
 and `--no-disk` none, as on a machine without one.
 
 The shell:
 
 ```
-balun --ramfs build/guests/ramfs.img build/guests/shell.elf
+balun --ramfs build/guests/ramfs.img build/guests/shell.bapp
 ```
 
 Ctrl+C reaches the program like on BooleOS; Ctrl+\ ends the session.
@@ -230,7 +232,7 @@ Ctrl+C reaches the program like on BooleOS; Ctrl+\ ends the session.
 Raster, in a window:
 
 ```
-balun --ramfs build/guests/ramfs.img build/guests/raster.elf
+balun --ramfs build/guests/ramfs.img build/guests/raster.bapp
 ```
 
 With `--gui auto` (the default) Balun starts `balun-gui` when it is next to
@@ -311,7 +313,7 @@ src/core/         BooleOS itself, the same on every host
   guest.c         a program's memory, start and end
   pages.c         copy-on-write accounting, for pageref
   sys.c           the system calls and what each one does in BooleOS
-  fs.c            the ramfs and the FAT16 rules (8.3 names, busy files)
+  fs.c            the ramfs and the FAT16 rules (long names, busy files)
   console.c       the VGA console and the keyboard on a terminal
   gui.c           the framebuffer and the window's input events
   proc.c          the process table every guest process shares

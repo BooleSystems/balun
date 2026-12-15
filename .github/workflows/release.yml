@@ -21,6 +21,9 @@
 # the packages are sent on: AUR_SSH_KEY pushes to the AUR, COPR_CONFIG asks
 # COPR for a build, OBS_TOKEN asks OBS for one, WINGET_TOKEN opens the winget
 # pull request. Without a secret that step is skipped.
+#
+# A GitHub pre-release (a Balun paired with a BooleOS release candidate) gets
+# the files only: the manifests stay and no package site is told.
 name: release
 
 on:
@@ -202,7 +205,7 @@ jobs:
           path: out
 
   # The BooleOS programs this Balun was tested against, built from that
-  # BooleOS release (ABI 0.N is BooleOS v0.N.0 before 1.0; otherwise
+  # BooleOS release (tools/booleos-release.sh; if there is no such tag,
   # BooleOS's latest release), so nobody needs a toolchain to try Raster
   guests:
     runs-on: ubuntu-latest
@@ -219,9 +222,7 @@ jobs:
       - id: boo
         name: Find the BooleOS release
         run: |
-          maj=$(sed -n 's/^#define BALUN_ABI_MAJOR *\([0-9]*\).*/\1/p' src/src/core/abi.h)
-          min=$(sed -n 's/^#define BALUN_ABI_MINOR *\([0-9]*\).*/\1/p' src/src/core/abi.h)
-          t=v$maj.$min.0
+          t=v$(src/tools/booleos-release.sh)
           if ! git ls-remote --exit-code https://github.com/BooleSystems/BooleOS.git "refs/tags/$t" >/dev/null; then
             t=$(gh api repos/BooleSystems/BooleOS/releases/latest --jq .tag_name)
           fi
@@ -267,7 +268,8 @@ jobs:
 
   manifests:
     needs: upload
-    if: ${{ github.event_name == 'release' || !inputs.only_files }}
+    # a pre-release gets its files, but no package manager moves to it
+    if: ${{ (github.event_name == 'release' && !github.event.release.prerelease) || (github.event_name != 'release' && !inputs.only_files) }}
     runs-on: ubuntu-latest
     outputs:
       commit: ${{ steps.commit.outputs.sha }}

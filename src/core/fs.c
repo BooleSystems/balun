@@ -3,11 +3,13 @@
  *
  * The ramfs is the flat, read-only file system GRUB loads as a module: here
  * it is either a ramfs.img (tools/make_ramfs.py format) or a host directory
- * whose files become ramfs entries. The disk is a host directory: names are
- * matched the way FAT16 matches them (8.3, case-insensitive), and new files
- * and directories get upper-case 8.3 names, like on the real disk. Names are
- * looked up like vfs_open() does it: the ramfs first by exact name, then the
- * disk relative to the current directory.
+ * whose files become ramfs entries. The disk is a host directory with the
+ * rules of BooleOS 1.0's long names (docs/filesystem.md): 1 to 255 printable
+ * ASCII characters, matched without regard to case and kept as written. A host
+ * file whose name a FAT disk could not hold is not there for programs. The
+ * 8.3 aliases of long names (BASE~1.EXT) do not exist here. Names are looked
+ * up like vfs_open() does it: the ramfs first by exact name, then the disk
+ * relative to the current directory.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -159,7 +161,7 @@ static void home_disk(void) {
             if (f != -1) {
                 static const char text[] =
                     "This folder is the BooleOS disk of Balun: what BooleOS programs\r\n"
-                    "save goes here. They only see names like NAME.EXT (8.3).\r\n"
+                    "save goes here. Names are printable ASCII, case does not matter.\r\n"
                     "balun --disk DIR uses another folder, --temp-disk a temporary one.\r\n";
                 host_file_write_at(f, text, sizeof(text) - 1, 0);
                 host_file_close(f);
@@ -209,39 +211,29 @@ void fs_init(void) {
     for (int i = 0; i < FD_PER_PROC; i++) g_fds[i].kind = FD_FREE;
 }
 
-/* ── FAT16 names (kernel/fs/fat16.c) ──────────────────────────── */
-static uint8_t up(uint8_t c) { return (c >= 'a' && c <= 'z') ? (uint8_t)(c - 32) : c; }
-
-static void to_8_3(const char *name, uint8_t out[11]) {
-    for (int i = 0; i < 11; i++) out[i] = ' ';
-    if (name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'))) {
-        out[0] = '.';
-        if (name[1] == '.') out[1] = '.';
-        return;
-    }
-    int i = 0;
-    while (*name && *name != '.' && i < 8) out[i++] = up((uint8_t)*name++);
-    while (*name && *name != '.') name++;
-    if (*name == '.') {
-        name++;
-        int k = 8;
-        while (*name && k < 11) out[k++] = up((uint8_t)*name++);
-    }
+/* ── FAT names (kernel/fs/fat16.c) ────────────────────────────── */
+static int is_dot(const char *n) {
+    return n[0] == '.' && (n[1] == '\0' || (n[1] == '.' && n[2] == '\0'));
 }
 
-/* "NAME.EXT", like the kernel's name83-to-string */
-static void name83_str(const uint8_t n[11], char out[13]) {
-    int p = 0;
-    for (int i = 0; i < 8 && n[i] != ' '; i++) out[p++] = (char)n[i];
-    if (n[8] != ' ') {
-        out[p++] = '.';
-        for (int i = 8; i < 11 && n[i] != ' '; i++) out[p++] = (char)n[i];
+/* a name a FAT disk can hold (long_name_ok) */
+static int name_valid(const char *n) {
+    size_t i;
+    for (i = 0; n[i]; i++) {
+        unsigned char c = (unsigned char)n[i];
+        if (c < 0x20 || c > 0x7E || strchr("\\/:*?\"<>|", c)) return 0;
     }
-    out[p] = '\0';
+    return i >= 1 && i <= FAT_PATH_MAX && n[i - 1] != '.' && n[i - 1] != ' ';
 }
 
-static int is_dot(const uint8_t n[11]) {
-    return n[0] == '.' && (n[1] == ' ' || (n[1] == '.' && n[2] == ' '));
+static int same_name(const char *a, const char *b) {
+    for (; *a && *b; a++, b++) {
+        int x = *a, y = *b;
+        if (x >= 'A' && x <= 'Z') x += 32;
+        if (y >= 'A' && y <= 'Z') y += 32;
+        if (x != y) return 0;
+    }
+    return *a == *b;
 }
 
 static void host_path(char *out, size_t cap, const char *rel) {
@@ -250,7 +242,7 @@ static void host_path(char *out, size_t cap, const char *rel) {
 }
 
 /* A directory on the disk: its path relative to the disk and as the guest
-   sees it ("/" or "/A/B"). */
+   sees it ("/" or "/A/b"). */
 typedef struct { char host[PATH_MAX]; char guest[GETCWD_MAX]; } dirref_t;
 
 static void join(char *out, size_t cap, const char *a, const char *b) {
@@ -258,29 +250,29 @@ static void join(char *out, size_t cap, const char *a, const char *b) {
     else snprintf(out, cap, "%s", b);
 }
 
-static void guest_join(char *out, size_t cap, const char *dir, const char *name) {
-    if (strcmp(dir, "/") == 0) snprintf(out, cap, "/%s", name);
-    else snprintf(out, cap, "%s/%s", dir, name);
+static int guest_join(char out[GETCWD_MAX], const char *dir, const char *name) {
+    int n = snprintf(out, GETCWD_MAX, "%s/%s", strcmp(dir, "/") == 0 ? "" : dir, name);
+    return n < GETCWD_MAX;
 }
 
-typedef struct { const uint8_t *want; host_stat_t found; int ok; } lookup_t;
+typedef struct { const char *want; host_stat_t found; int ok; } lookup_t;
 
 static int lookup_entry(const host_stat_t *de, void *arg) {
     lookup_t *l = arg;
-    uint8_t n[11];
-    to_8_3(de->name, n);
-    if (memcmp(n, l->want, 11) != 0) return 0;
-    l->found = *de;
+    if (!name_valid(de->name) || !same_name(de->name, l->want)) return 0;
+    int exact = strcmp(de->name, l->want) == 0;
+    /* two host names differing only in case: the exact one, else the first */
+    if (!l->ok || exact || strcmp(de->name, l->found.name) < 0) l->found = *de;
     l->ok = 1;
-    return 1;
+    return exact;
 }
 
-/* Looks name83 up in dir. 1 found (host name and kind filled), 0 not. */
-static int dir_lookup(const dirref_t *dir, const uint8_t name83[11],
+/* Looks name up in dir. 1 found (host name and kind filled), 0 not. */
+static int dir_lookup(const dirref_t *dir, const char *name,
                       char hostname[NAME_MAX + 1], int *is_dir, host_stat_t *st_out) {
     char hp[PATH_MAX];
     host_path(hp, sizeof(hp), dir->host);
-    lookup_t l = { name83, { {0}, 0, 0, {0, 0} }, 0 };
+    lookup_t l = { name, { {0}, 0, 0, {0, 0} }, 0 };
     host_dir_each(hp, lookup_entry, &l);
     if (!l.ok) return 0;
     snprintf(hostname, NAME_MAX + 1, "%s", l.found.name);
@@ -291,11 +283,9 @@ static int dir_lookup(const dirref_t *dir, const uint8_t name83[11],
 
 /* Steps into a child directory of dir ("." and ".." included). 1 ok, 0 no. */
 static int dir_enter(dirref_t *dir, const char *comp) {
-    uint8_t n[11];
-    to_8_3(comp, n);
-    if (is_dot(n)) {
+    if (is_dot(comp)) {
         if (strcmp(dir->guest, "/") == 0) return 0;   /* the root has no dot entries */
-        if (n[1] == '.') {
+        if (comp[1] == '.') {
             char *s = strrchr(dir->host, '/');
             if (s) *s = '\0'; else dir->host[0] = '\0';
             char *g = strrchr(dir->guest, '/');
@@ -305,24 +295,49 @@ static int dir_enter(dirref_t *dir, const char *comp) {
     }
     char hn[NAME_MAX + 1];
     int isdir;
-    if (!dir_lookup(dir, n, hn, &isdir, NULL) || !isdir) return 0;
-    char nh[PATH_MAX], ng[GETCWD_MAX], disp[13];
+    if (!dir_lookup(dir, comp, hn, &isdir, NULL) || !isdir) return 0;
+    char nh[PATH_MAX], ng[GETCWD_MAX];
     join(nh, sizeof(nh), dir->host, hn);
-    name83_str(n, disp);
-    guest_join(ng, sizeof(ng), dir->guest, disp);
+    if (!guest_join(ng, dir->guest, hn)) return 0;
     snprintf(dir->host, sizeof(dir->host), "%s", nh);
     snprintf(dir->guest, sizeof(dir->guest), "%s", ng);
     return 1;
 }
 
+/* 1 with out changed if out is dir or inside it: dir becomes to */
+static int move_prefix(char *out, size_t cap, const char *dir, const char *to) {
+    size_t n = strlen(dir);
+    if (strncmp(out, dir, n) != 0 || (out[n] != '\0' && out[n] != '/')) return 0;
+    char tmp[PATH_MAX];
+    snprintf(tmp, sizeof(tmp), "%s%s", to, out + n);
+    snprintf(out, cap, "%s", tmp);
+    return 1;
+}
+
+static uint32_t g_renames_seen;   /* how much of the rename log this cwd has followed */
+
+void fs_sync_cwd(void) {
+    if (!g_ptab || g_renames_seen == g_ptab->nrenamed) return;
+    ptab_lock();
+    if (g_ptab->nrenamed - g_renames_seen > RENAME_LOG)
+        g_renames_seen = g_ptab->nrenamed - RENAME_LOG;
+    for (; g_renames_seen != g_ptab->nrenamed; g_renames_seen++) {
+        const renamed_t *r = &g_ptab->renamed[g_renames_seen % RENAME_LOG];
+        if (move_prefix(g_cwd, sizeof(g_cwd), r->old_guest, r->new_guest))
+            move_prefix(g_cwd_host, sizeof(g_cwd_host), r->old_host, r->new_host);
+    }
+    ptab_unlock();
+}
+
 static void cwd_ref(dirref_t *d) {
+    fs_sync_cwd();
     snprintf(d->host, sizeof(d->host), "%s", g_cwd_host);
     snprintf(d->guest, sizeof(d->guest), "%s", g_cwd);
 }
 
 /* resolve_path(): every component but the last must be a directory. Fills
-   the parent directory and the last component's 8.3 name. 1 ok, 0 not. */
-static int resolve_path(const char *path, dirref_t *parent, uint8_t name83[11]) {
+   the parent directory and the last component. 1 ok, 0 not. */
+static int resolve_path(const char *path, dirref_t *parent, char last[NAME_MAX + 1]) {
     if (!path) return 0;
     if (*path == '/') {
         parent->host[0] = '\0';
@@ -333,19 +348,17 @@ static int resolve_path(const char *path, dirref_t *parent, uint8_t name83[11]) 
     }
     while (*path == '/') path++;
     if (!*path) return 0;
-    char comp[64];
     for (;;) {
         size_t n = 0;
         while (*path && *path != '/') {
-            if (n < sizeof(comp) - 1) comp[n++] = *path;
-            path++;
+            if (n >= NAME_MAX) return 0;
+            last[n++] = *path++;
         }
-        comp[n] = '\0';
+        last[n] = '\0';
         while (*path == '/') path++;
         if (!*path) break;
-        if (!dir_enter(parent, comp)) return 0;
+        if (!dir_enter(parent, last)) return 0;
     }
-    to_8_3(comp, name83);
     return 1;
 }
 
@@ -356,12 +369,9 @@ static int resolve_dir(const char *path, dirref_t *out) {
         snprintf(out->guest, sizeof(out->guest), "/");
         return 1;
     }
-    uint8_t n[11];
-    if (!resolve_path(path, out, n)) return 0;
-    char comp[13];
-    name83_str(n, comp);
-    if (is_dot(n)) snprintf(comp, sizeof(comp), "%s", n[1] == '.' ? ".." : ".");
-    return dir_enter(out, comp);
+    char last[NAME_MAX + 1];
+    if (!resolve_path(path, out, last)) return 0;
+    return dir_enter(out, last);
 }
 
 /* resolve_dir() with the kernel's error: -ENOTDIR when the last component
@@ -369,10 +379,10 @@ static int resolve_dir(const char *path, dirref_t *out) {
 static int resolve_dir_err(const char *path, dirref_t *out) {
     if (resolve_dir(path, out)) return 0;
     dirref_t parent;
-    uint8_t n[11];
-    char hn[NAME_MAX + 1];
+    char last[NAME_MAX + 1], hn[NAME_MAX + 1];
     int isdir = 0;
-    if (resolve_path(path, &parent, n) && !is_dot(n) && dir_lookup(&parent, n, hn, &isdir, NULL) && !isdir)
+    if (resolve_path(path, &parent, last) && !is_dot(last) &&
+        dir_lookup(&parent, last, hn, &isdir, NULL) && !isdir)
         return -NOS_ENOTDIR;
     return -NOS_ENOENT;
 }
@@ -392,6 +402,7 @@ gfd_t *fs_get(uint32_t gfd) {
 void fs_register_open(void) {
     proc_ent_t *me = ptab_self();
     if (!me) return;
+    fs_sync_cwd();
     for (int i = 0; i < FD_PER_PROC; i++) {
         me->open_id[i][0] = g_fds[i].kind == FD_DISK ? g_fds[i].id[0] : 0;
         me->open_id[i][1] = g_fds[i].kind == FD_DISK ? g_fds[i].id[1] : 0;
@@ -402,7 +413,7 @@ void fs_register_open(void) {
 static int disk_find_file(const char *path, char *hp, size_t cap, host_stat_t *st) {
     if (!g_disk[0]) return 0;
     dirref_t parent;
-    uint8_t n[11];
+    char n[NAME_MAX + 1];
     if (!resolve_path(path, &parent, n) || is_dot(n)) return 0;
     char hn[NAME_MAX + 1];
     int isdir;
@@ -455,15 +466,15 @@ int fs_create(const char *name) {
     g_fds[j].kind = FD_FREE;
     if (!g_disk[0]) return -NOS_ENODEV;
     dirref_t parent;
-    uint8_t n[11];
+    char n[NAME_MAX + 1];
     if (!resolve_path(name, &parent, n)) return -NOS_ENOENT;
     if (is_dot(n)) return -NOS_EISDIR;
     char hn[NAME_MAX + 1];
     int isdir;
     if (dir_lookup(&parent, n, hn, &isdir, NULL)) return -NOS_EISDIR;   /* a directory */
-    char disp[13], rel[PATH_MAX], hp[PATH_MAX];
-    name83_str(n, disp);
-    join(rel, sizeof(rel), parent.host, disp);
+    if (!name_valid(n)) return -NOS_EINVAL;
+    char rel[PATH_MAX], hp[PATH_MAX];
+    join(rel, sizeof(rel), parent.host, n);
     host_path(hp, sizeof(hp), rel);
     host_file_t hf = host_file_open(hp, 1);
     if (hf < 0) return -NOS_EIO;
@@ -520,8 +531,9 @@ int fs_write(gfd_t *f, const void *buf, uint32_t len) {
     }
     if (f->kind == FD_PIPE_W) {
         int put = host_stream_write(f->hf, buf, len);   /* -1: no reader left */
-        return put < 0 ? -NOS_EIO : put;
+        return put < 0 ? -NOS_EPIPE : put;
     }
+    if (f->kind == FD_PIPE_R) return -NOS_EBADF;   /* the read end of a pipe */
     return -NOS_EIO;   /* the ramfs is read-only: vfs_write() -1, which sys_write() reports as EIO */
 }
 
@@ -572,7 +584,7 @@ int fs_read_whole(const char *name, uint8_t **data, uint32_t *size) {
 }
 
 /* ── directories ──────────────────────────────────────────────── */
-typedef struct { char name[13]; int is_dir; uint32_t size; } lent_t;
+typedef struct { char name[NAME_MAX + 1]; int is_dir; uint32_t size; } lent_t;
 
 static int cmp_lent(const void *a, const void *b) {
     return strcmp(((const lent_t *)a)->name, ((const lent_t *)b)->name);
@@ -582,6 +594,7 @@ typedef struct { lent_t *list; int n, cap; } listing_t;
 
 static int list_entry(const host_stat_t *de, void *arg) {
     listing_t *l = arg;
+    if (!name_valid(de->name)) return 0;
     if (l->n == l->cap) {
         int cap = l->cap ? l->cap * 2 : 32;
         lent_t *nl = realloc(l->list, (size_t)cap * sizeof(*nl));
@@ -589,9 +602,7 @@ static int list_entry(const host_stat_t *de, void *arg) {
         l->list = nl;
         l->cap = cap;
     }
-    uint8_t n83[11];
-    to_8_3(de->name, n83);
-    name83_str(n83, l->list[l->n].name);
+    snprintf(l->list[l->n].name, sizeof(l->list[l->n].name), "%s", de->name);
     l->list[l->n].is_dir = de->is_dir;
     l->list[l->n].size = de->size;
     l->n++;
@@ -602,6 +613,16 @@ static void puts_padded(const char *s, int width) {
     int n = (int)strlen(s);
     con_puts(s);
     while (n++ < width) con_puts(" ");
+}
+
+/* a directory's entries, sorted; the caller frees the list */
+static listing_t list_dir(const dirref_t *dir) {
+    char hp[PATH_MAX];
+    host_path(hp, sizeof(hp), dir->host);
+    listing_t l = { NULL, 0, 0 };
+    host_dir_each(hp, list_entry, &l);
+    if (l.n) qsort(l.list, (size_t)l.n, sizeof(*l.list), cmp_lent);
+    return l;
 }
 
 int fs_readdir(const char *path) {
@@ -630,13 +651,9 @@ int fs_readdir(const char *path) {
     }
     if (g_disk[0]) {
         con_puts("fat16:\n");
-        char hp[PATH_MAX];
-        host_path(hp, sizeof(hp), dir.host);
-        listing_t l = { NULL, 0, 0 };
-        host_dir_each(hp, list_entry, &l);
+        listing_t l = list_dir(&dir);
         lent_t *list = l.list;
         int n = l.n;
-        if (n) qsort(list, (size_t)n, sizeof(*list), cmp_lent);
         for (int i = 0; i < n; i++) {
             con_puts("  ");
             puts_padded(list[i].name, 20);
@@ -664,15 +681,16 @@ int fs_chdir(const char *path) {
 int fs_mkdir(const char *path) {
     if (!g_disk[0]) return -NOS_ENODEV;
     dirref_t parent;
-    uint8_t n[11];
+    char n[NAME_MAX + 1];
     if (!resolve_path(path, &parent, n)) return -NOS_ENOENT;
     if (is_dot(n)) return 0;   /* "." and ".." exist and are directories */
     char hn[NAME_MAX + 1];
     int isdir;
     if (dir_lookup(&parent, n, hn, &isdir, NULL)) return isdir ? 0 : -NOS_EEXIST;
-    char disp[13], rel[PATH_MAX], hp[PATH_MAX];
-    name83_str(n, disp);
-    join(rel, sizeof(rel), parent.host, disp);
+    if (!name_valid(n)) return -NOS_EINVAL;
+    char rel[PATH_MAX], hp[PATH_MAX], ng[GETCWD_MAX];
+    if (!guest_join(ng, parent.guest, n)) return -NOS_ENAMETOOLONG;
+    join(rel, sizeof(rel), parent.host, n);
     host_path(hp, sizeof(hp), rel);
     return host_mkdir(hp) < 0 ? -NOS_EIO : 0;
 }
@@ -707,7 +725,7 @@ static int count_entry(const host_stat_t *de, void *arg) {
 int fs_unlink(const char *path, int is_dir) {
     if (!g_disk[0]) return -NOS_ENODEV;
     dirref_t parent;
-    uint8_t n[11];
+    char n[NAME_MAX + 1];
     if (!resolve_path(path, &parent, n)) return -NOS_ENOENT;
     if (is_dot(n)) return is_dir ? -NOS_EBUSY : -NOS_EISDIR;
     char hn[NAME_MAX + 1];
@@ -715,9 +733,8 @@ int fs_unlink(const char *path, int is_dir) {
     host_stat_t st;
     if (!dir_lookup(&parent, n, hn, &isdir, &st)) return -NOS_ENOENT;
     if (isdir != is_dir) return is_dir ? -NOS_ENOTDIR : -NOS_EISDIR;
-    char disp[13], guest[GETCWD_MAX], rel[PATH_MAX], hp[PATH_MAX];
-    name83_str(n, disp);
-    guest_join(guest, sizeof(guest), parent.guest, disp);
+    char guest[GETCWD_MAX], rel[PATH_MAX], hp[PATH_MAX];
+    guest_join(guest, parent.guest, hn);
     if (entry_busy(&st, guest, is_dir)) return -NOS_EBUSY;
     join(rel, sizeof(rel), parent.host, hn);
     host_path(hp, sizeof(hp), rel);
@@ -728,4 +745,109 @@ int fs_unlink(const char *path, int is_dir) {
         return host_rmdir(hp) < 0 ? -NOS_EIO : 0;
     }
     return host_unlink(hp) < 0 ? -NOS_EIO : 0;
+}
+
+/* SYS_STAT: the boot image first, then the disk, directories included */
+int fs_stat(const char *path, nos_stat_t *st) {
+    if (!path[0]) return -NOS_ENOENT;
+    rentry_t *r = ramfs_find(path);
+    if (r) {
+        st->type = NOS_FILE_REGULAR;
+        st->flags = NOS_FILE_BOOT;
+        st->bytes = r->size;
+        return 0;
+    }
+    if (!g_disk[0]) return -NOS_ENOENT;
+    char hp[PATH_MAX];
+    host_stat_t hs;
+    dirref_t dir;
+    if (disk_find_file(path, hp, sizeof(hp), &hs)) {
+        st->type = NOS_FILE_REGULAR;
+        st->bytes = hs.size;
+    } else if (resolve_dir(path, &dir)) {
+        st->type = NOS_FILE_DIR;
+    } else {
+        return -NOS_ENOENT;
+    }
+    return 0;
+}
+
+int fs_dir_read(const char *path, uint32_t index, nos_dirent_t *ent) {
+    dirref_t dir;
+    cwd_ref(&dir);
+    if (path[0]) {
+        if (!g_disk[0]) {
+            if (strcmp(path, "/") != 0) return -NOS_ENOENT;
+        } else {
+            int r = resolve_dir_err(path, &dir);
+            if (r < 0) return r;
+        }
+    }
+    uint32_t boot = strcmp(dir.guest, "/") == 0 ? (uint32_t)g_nram : 0;
+    if (index < boot) {
+        ent->type = NOS_FILE_REGULAR;
+        ent->flags = NOS_FILE_BOOT;
+        ent->bytes = g_ram[index].size;
+        snprintf(ent->name, sizeof(ent->name), "%s", g_ram[index].name);
+        return 1;
+    }
+    if (!g_disk[0]) return 0;
+    listing_t l = list_dir(&dir);
+    uint32_t i = index - boot;
+    int found = i < (uint32_t)l.n;
+    if (found) {
+        ent->type = l.list[i].is_dir ? NOS_FILE_DIR : NOS_FILE_REGULAR;
+        ent->bytes = l.list[i].is_dir ? 0 : l.list[i].size;
+        snprintf(ent->name, sizeof(ent->name), "%s", l.list[i].name);
+    }
+    free(l.list);
+    return found;
+}
+
+/* SYS_RENAME (fat16_rename): nothing is ever replaced, except the same
+   entry under another case. The checks run in the kernel's order. */
+int fs_rename(const char *old_path, const char *new_path) {
+    if (!g_disk[0]) return -NOS_ENODEV;
+    dirref_t from, to;
+    char on[NAME_MAX + 1], nn[NAME_MAX + 1], ohn[NAME_MAX + 1], thn[NAME_MAX + 1];
+    int isdir, tdir;
+    host_stat_t st;
+    if (!resolve_path(old_path, &from, on) || is_dot(on) ||
+        !dir_lookup(&from, on, ohn, &isdir, &st)) return -NOS_ENOENT;
+    if (!resolve_path(new_path, &to, nn)) return -NOS_ENOENT;
+    if (is_dot(nn) || !name_valid(nn)) return -NOS_EINVAL;
+    char og[GETCWD_MAX], ng[GETCWD_MAX], orel[PATH_MAX], nrel[PATH_MAX];
+    if (!guest_join(og, from.guest, ohn) || !guest_join(ng, to.guest, nn)) return -NOS_ENAMETOOLONG;
+    size_t ol = strlen(og);
+    if (isdir && strncmp(to.guest, og, ol) == 0 && (to.guest[ol] == '\0' || to.guest[ol] == '/'))
+        return -NOS_EINVAL;   /* into itself */
+    if (!isdir && entry_busy(&st, og, 0)) return -NOS_EBUSY;
+    join(orel, sizeof(orel), from.host, ohn);
+    join(nrel, sizeof(nrel), to.host, nn);
+    if (dir_lookup(&to, nn, thn, &tdir, NULL)) {
+        char trel[PATH_MAX];
+        join(trel, sizeof(trel), to.host, thn);
+        if (strcmp(trel, orel) != 0) return -NOS_EEXIST;
+    }
+    if (strcmp(orel, nrel) == 0) return 0;
+    char ohp[PATH_MAX], nhp[PATH_MAX];
+    host_path(ohp, sizeof(ohp), orel);
+    host_path(nhp, sizeof(nhp), nrel);
+    if (host_rename(ohp, nhp) < 0) return -NOS_EIO;
+    if (isdir) {
+        fs_sync_cwd();
+        ptab_lock();
+        renamed_t *r = &g_ptab->renamed[g_ptab->nrenamed % RENAME_LOG];
+        snprintf(r->old_guest, sizeof(r->old_guest), "%s", og);
+        snprintf(r->new_guest, sizeof(r->new_guest), "%s", ng);
+        snprintf(r->old_host, sizeof(r->old_host), "%s", orel);
+        snprintf(r->new_host, sizeof(r->new_host), "%s", nrel);
+        g_ptab->nrenamed++;
+        for (int i = 0; i < PROCESS_MAX; i++)
+            if (g_ptab->p[i].used)
+                move_prefix(g_ptab->p[i].cwd, sizeof(g_ptab->p[i].cwd), og, ng);
+        ptab_unlock();
+        fs_register_open();
+    }
+    return 0;
 }

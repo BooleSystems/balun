@@ -1,3 +1,9 @@
+balun (0.7.0-1) unstable; urgency=medium
+
+  * Balun 0.7.0, see CHANGELOG.md.
+
+ -- BooleSystems <theshannondev@gmail.com>  Tue, 15 Dec 2026 04:22:53 +0000
+
 balun (0.6.0-1) unstable; urgency=medium
 
   * Balun 0.6.0, see CHANGELOG.md.

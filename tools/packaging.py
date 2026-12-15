@@ -69,7 +69,9 @@ def booleos_release():
     abi = read("src", "core", "abi.h")
     maj = re.search(r"#define BALUN_ABI_MAJOR (\d+)", abi).group(1)
     mnr = re.search(r"#define BALUN_ABI_MINOR (\d+)", abi).group(1)
-    return f"{maj}.{mnr}.0"
+    # ABI 1.0 is the release candidate's until BooleOS 1.0.0 is out
+    # (tools/booleos-release.sh says the same)
+    return "1.0.0-rc.1" if (maj, mnr) == ("1", "0") else f"{maj}.{mnr}.0"
 
 
 def booleos_versions():
@@ -78,8 +80,8 @@ def booleos_versions():
     v["packaging/rpm/balun.spec"] = re.search(r"^%global booleos_version (\S+)", read("packaging", "rpm", "balun.spec"), re.M).group(1)
     for p in ("balun", "balun-bin"):
         v[f"packaging/arch/{p}/PKGBUILD"] = re.search(r"^_booleos=(\S+)", read("packaging", "arch", p, "PKGBUILD"), re.M).group(1)
-    v["packaging/arch/balun/.SRCINFO"] = re.search(r"BooleOS-([0-9.]+)\.tar\.gz", read("packaging", "arch", "balun", ".SRCINFO")).group(1)
-    v["packaging/arch/balun-bin/.SRCINFO"] = re.search(r"balun-guests-([0-9.]+)\.zip", read("packaging", "arch", "balun-bin", ".SRCINFO")).group(1)
+    v["packaging/arch/balun/.SRCINFO"] = re.search(r"BooleOS-([0-9.]+(?:-rc\.\d+)?)\.tar\.gz", read("packaging", "arch", "balun", ".SRCINFO")).group(1)
+    v["packaging/arch/balun-bin/.SRCINFO"] = re.search(r"balun-guests-([0-9.]+(?:-rc\.\d+)?)\.zip", read("packaging", "arch", "balun-bin", ".SRCINFO")).group(1)
     return v
 
 

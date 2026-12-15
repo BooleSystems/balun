@@ -9,7 +9,7 @@
 #include "abi.h"
 #include "../host.h"
 
-#define BALUN_VERSION "0.6.0"
+#define BALUN_VERSION "0.7.0"
 
 /* Exit codes of the balun command itself (not of the guest). */
 #define BALUN_EXIT_UNSUPPORTED 125  /* the guest made a call Balun does not implement */
@@ -38,8 +38,9 @@ extern balun_opts_t g_opts;
 /* ── ELF (elf.c) ──────────────────────────────────────────────── */
 #define ABI_OK        0
 #define ABI_OK_OLDER  1
-#define ABI_NO_NOTE   2
 #define ABI_TOO_NEW  -1
+#define ABI_TOO_OLD  -2
+#define ABI_MISSING  -3
 #define ABI_BAD      -4
 
 typedef struct {
@@ -58,13 +59,17 @@ typedef struct {
    0 on success with *info filled, -1 if it is not a loadable program. */
 int  elf_parse(const uint8_t *data, uint32_t size, elf_info_t *info);
 int  elf_abi(const uint8_t *data, uint32_t size, uint32_t *maj, uint32_t *min);
+/* The same, also giving the note's NOS_REQ_* bits (0 without any). */
+int  elf_abi_req(const uint8_t *data, uint32_t size, uint32_t *maj, uint32_t *min,
+                 uint32_t *requires);
 
 /* ── guest memory (guest.c) ───────────────────────────────────── */
 /* 1 if every byte of [addr, addr+len) is mapped guest memory, like the
    kernel's user_ptr_valid(); len 0 is not valid. */
 int  guest_ptr_valid(uint32_t addr, uint32_t len);
 /* Copies a NUL-terminated guest string, at most max-1 characters, like the
-   kernel's copy_user_str(). -1 if a byte is not mapped. */
+   kernel's copy_user_str(). -1 if a byte is not mapped, -2 if there is no
+   NUL within max bytes (buf is then empty). */
 int  guest_str(uint32_t addr, char *buf, uint32_t max);
 
 /* ── copy-on-write accounting (pages.c) ───────────────────────── */
@@ -91,7 +96,20 @@ typedef struct {
     uint32_t runs;                      /* calls made, shown by ps */
     int      waiting;                   /* in wait/read: shown as blocked */
     uint32_t pages;                     /* 4 KB pages its program and stack use, for meminfo */
+    uint32_t end_how;                   /* NOS_END_*, set just before it ends; 0 = killed */
+    int32_t  end_code;
+    uint64_t input_ns;                  /* when it last read the keyboard, 0 = never */
 } proc_ent_t;
+
+/* a directory renamed during the session: a process whose cwd was inside it
+   follows, as on BooleOS, where a cwd is a cluster (fs.c) */
+#define RENAME_LOG 8
+typedef struct {
+    char old_host[GETCWD_MAX], new_host[GETCWD_MAX];
+    char old_guest[GETCWD_MAX], new_guest[GETCWD_MAX];
+} renamed_t;
+
+#define TYPEAHEAD_MAX 256
 
 typedef struct {
     volatile int lock;
@@ -101,6 +119,13 @@ typedef struct {
     int      ending;
     uint64_t start_ns;                  /* uptime() counts from here */
     int      raw_mode_pid;              /* likewise: -1 = nobody */
+    struct { uint32_t pid, how; int32_t code; } exits[EXIT_LOG];
+    uint32_t exit_next;
+    renamed_t renamed[RENAME_LOG];
+    uint32_t nrenamed;                  /* directory renames so far */
+    /* keys read while looking for a Ctrl+C (wait_status), still to be read */
+    uint8_t  typed[TYPEAHEAD_MAX];
+    uint32_t typed_head, typed_tail;
     proc_ent_t p[PROCESS_MAX];
 } proc_table_t;
 extern proc_table_t *g_ptab;
@@ -118,6 +143,9 @@ void      ptab_release(proc_ent_t *e);
 /* Frees an entry (its frames too); called with the lock held. */
 void      ptab_clear(proc_ent_t *e);
 int       ptab_count(void);
+void      ptab_sweep(void);              /* drops dead entries; lock held */
+/* How process pid ended: 1 with *how and *code, 0 if unknown. Lock held. */
+int       ptab_exit_record(uint32_t pid, uint32_t *how, int32_t *code);
 /* Ends the whole session (shutdown, reboot, a crash): every guest is killed
    and balun exits with code. Does not return. */
 void      session_end(int code) __attribute__((noreturn));
@@ -165,7 +193,7 @@ extern gfd_t g_fds[FD_PER_PROC];
 
 void fs_init(void);              /* loads the ramfs, finds or makes the disk */
 void fs_done(void);              /* deletes a --temp-disk (the supervisor, at the end) */
-extern char g_cwd[GETCWD_MAX];   /* guest path, "/" or "/FOO/BAR" (8.3, uppercase) */
+extern char g_cwd[GETCWD_MAX];   /* guest path, "/" or "/Foo/bar", names as they are listed */
 /* Finds a program or file the way vfs_open() does: ramfs first (exact name),
    then the disk relative to the cwd. Reads it whole into a malloc'd buffer.
    0 ok, -NOS_ENOENT not found, -NOS_ENOEXEC empty / too large / unreadable. */
@@ -188,6 +216,12 @@ void fs_register_open(void);                 /* refreshes this process's open-fi
 const char *fs_ramfs_name(int i, uint32_t *size);   /* i-th ramfs entry, NULL past the end */
 int  fs_boot_image(uint32_t off, void *dst, uint32_t len);  /* bytes copied, or -NOS_E* */
 int  fs_has_disk(void);                      /* 1 unless --no-disk */
+void fs_sync_cwd(void);                      /* follows directory renames */
+int  fs_stat(const char *path, nos_stat_t *st);                 /* 0 or -NOS_E* */
+/* entry number index of the directory path ("" = cwd): 1 filled, 0 past the
+   last one, or -NOS_E* */
+int  fs_dir_read(const char *path, uint32_t index, nos_dirent_t *ent);
+int  fs_rename(const char *old_path, const char *new_path);     /* 0 or -NOS_E* */
 
 /* ── console (console.c) ──────────────────────────────────────── */
 void con_init(void);
@@ -209,6 +243,7 @@ uint32_t con_read_raw(void);                 /* scancode|ctrl<<8|shift<<9 */
    returns -1. */
 int  con_input_event(input_event_t *ev, int timeout_ms, int eof_ends);
 void con_flush_input(void);
+int  con_take_ctrl_c(void);                  /* 1 if a Ctrl+C was typed (terminal only) */
 
 /* ── the window (gui.c, the layout in gui.h) ──────────────────── */
 /* In the supervisor: start the window helper (--gui). -1 only when --gui on
@@ -223,6 +258,10 @@ uint32_t gui_fb_take(uint32_t on);
 uint32_t gui_fb_blit(uint32_t urect, uint32_t upixels);
 int  gui_pop_event(input_event_t *ev);       /* 1 = an event from the window */
 void gui_flush_events(void);
+
+/* kernel/exec.c: 1 with *why set when the machine lacks something a
+   program's note requires (sys.c) */
+int exec_missing(uint32_t requires, const char **why);
 
 /* serial log: stderr, only with -v */
 void serial_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

@@ -142,7 +142,35 @@ static void ascii_key(int c, keyin_t *k) {
 
 static int g_eof_seen;   /* this process already got an end-of-input read */
 
-#define in_byte host_in_byte
+/* The next input byte: first what con_take_ctrl_c() read ahead. */
+static int in_byte(int timeout_ms) {
+    int c = -2;
+    ptab_lock();
+    if (g_ptab->typed_tail != g_ptab->typed_head)
+        c = g_ptab->typed[g_ptab->typed_tail++ % TYPEAHEAD_MAX];
+    ptab_unlock();
+    return c >= 0 ? c : host_in_byte(timeout_ms);
+}
+
+/* wait_status(NOS_WAIT_CTRL_C): looks for a Ctrl+C among the keys typed so
+   far and drops them all if there is one, as BooleOS does. The others stay
+   for the next read. Only on a terminal: a script piped into Balun is not
+   typed while a program runs, and must reach the reads that follow. */
+int con_take_ctrl_c(void) {
+    int found = 0;
+    if (!g_tty_in) return 0;
+    ptab_lock();
+    while (g_ptab->typed_head - g_ptab->typed_tail < TYPEAHEAD_MAX) {
+        int c = host_in_byte(0);
+        if (c < 0) break;
+        g_ptab->typed[g_ptab->typed_head++ % TYPEAHEAD_MAX] = (uint8_t)c;
+    }
+    for (uint32_t i = g_ptab->typed_tail; i != g_ptab->typed_head; i++)
+        if (g_ptab->typed[i % TYPEAHEAD_MAX] == 0x03) { found = 1; break; }
+    if (found) g_ptab->typed_tail = g_ptab->typed_head;
+    ptab_unlock();
+    return found;
+}
 
 static void end_of_input(void) {
     if (g_eof_seen) session_end(0);
@@ -301,6 +329,9 @@ int con_input_event(input_event_t *ev, int timeout_ms, int eof_ends) {
 
 void con_flush_input(void) {
     g_have_pending = 0;
+    ptab_lock();
+    g_ptab->typed_tail = g_ptab->typed_head;
+    ptab_unlock();
     host_in_flush();
 }
 

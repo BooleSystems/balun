@@ -135,6 +135,9 @@ int   host_temp_dir(char *out, size_t cap);
 int   host_remove_tree(const char *path);
 int   host_rmdir(const char *path);
 int   host_unlink(const char *path);
+/* Renames or moves a file or directory. to does not exist, or is the same
+   entry under another case. 0 or -1. */
+int   host_rename(const char *from, const char *to);
 
 /* A pipe that survives host_fork() on both ends: fds[0] reads, fds[1]
    writes. A read waits for data and returns 0 once no writer is left; a

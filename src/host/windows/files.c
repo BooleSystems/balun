@@ -212,6 +212,12 @@ int host_unlink(const char *path) {
     return DeleteFileW(w) ? 0 : -1;
 }
 
+int host_rename(const char *from, const char *to) {
+    WCHAR a[HOST_PATH_LEN], b[HOST_PATH_LEN];
+    if (wide(from, a, HOST_PATH_LEN) < 0 || wide(to, b, HOST_PATH_LEN) < 0) return -1;
+    return MoveFileExW(a, b, 0) ? 0 : -1;
+}
+
 int host_home_dir(char *out, size_t cap) {
     const WCHAR *h = _wgetenv(L"USERPROFILE");
     if (!h || !*h || cap > (size_t)0x7FFFFFFF || narrow(h, out, (int)cap) < 0) return -1;

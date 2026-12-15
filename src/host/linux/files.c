@@ -126,6 +126,7 @@ int host_file_truncate(host_file_t f, uint32_t size) {
 int host_mkdir(const char *path)  { return mkdir(path, 0755) == 0 ? 0 : -1; }
 int host_rmdir(const char *path)  { return rmdir(path) == 0 ? 0 : -1; }
 int host_unlink(const char *path) { return unlink(path) == 0 ? 0 : -1; }
+int host_rename(const char *from, const char *to) { return rename(from, to) == 0 ? 0 : -1; }
 
 int host_home_dir(char *out, size_t cap) {
     const char *h = getenv("HOME");

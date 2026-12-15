@@ -8,9 +8,9 @@
 
 pkgname=balun-bin
 _pkgname=balun
-pkgver=0.6.0
+pkgver=0.7.0
 pkgrel=1
-_booleos=0.34.0
+_booleos=1.0.0-rc.1
 pkgdesc="Run BooleOS programs on Linux (release binaries)"
 arch=('x86_64')
 url="https://github.com/BooleSystems/balun"

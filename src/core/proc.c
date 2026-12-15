@@ -40,7 +40,7 @@ int ptab_alive(proc_ent_t *e) {
 
 /* Drops entries whose host process is gone (killed from outside, crashed
    before it could remove itself). Called with the lock held. */
-static void sweep(void) {
+void ptab_sweep(void) {
     for (int i = 0; i < PROCESS_MAX; i++)
         if (g_ptab->p[i].used && g_ptab->p[i].host_pid && !host_alive(g_ptab->p[i].host_pid))
             ptab_clear(&g_ptab->p[i]);
@@ -62,7 +62,7 @@ proc_ent_t *ptab_by_pid(uint32_t pid) {
 
 proc_ent_t *ptab_reserve(const char *name) {
     ptab_lock();
-    sweep();
+    ptab_sweep();
     proc_ent_t *e = NULL;
     for (int i = 0; i < PROCESS_MAX; i++)
         if (!g_ptab->p[i].used) { e = &g_ptab->p[i]; break; }
@@ -78,6 +78,14 @@ proc_ent_t *ptab_reserve(const char *name) {
 }
 
 void ptab_clear(proc_ent_t *e) {
+    /* a process that really ran leaves its end for wait_status(); an entry
+       given back because the fork failed does not */
+    if (e->used && e->host_pid) {
+        uint32_t i = g_ptab->exit_next++ % EXIT_LOG;
+        g_ptab->exits[i].pid = e->pid;
+        g_ptab->exits[i].how = e->end_how ? e->end_how : NOS_END_KILLED;
+        g_ptab->exits[i].code = e->end_how == NOS_END_EXIT ? e->end_code : 0;
+    }
     pages_drop_slot((int)(e - g_ptab->p));
     memset(e, 0, sizeof(*e));
 }
@@ -92,10 +100,21 @@ void ptab_release(proc_ent_t *e) {
 int ptab_count(void) {
     int n = 0;
     ptab_lock();
-    sweep();
+    ptab_sweep();
     for (int i = 0; i < PROCESS_MAX; i++) if (g_ptab->p[i].used) n++;
     ptab_unlock();
     return n;
+}
+
+int ptab_exit_record(uint32_t pid, uint32_t *how, int32_t *code) {
+    if (!pid) return 0;
+    for (int i = 0; i < EXIT_LOG; i++) {
+        if (g_ptab->exits[i].pid != pid) continue;
+        *how = g_ptab->exits[i].how;
+        *code = g_ptab->exits[i].code;
+        return 1;
+    }
+    return 0;
 }
 
 void session_end(int code) {

@@ -47,14 +47,14 @@ LDLIBS=-lgcc
 
 # The SDK sample, built the way sdk/Makefile builds it.
 if [ -f "$BOOLEOS/sdk/hello.c" ]; then
-    $CC $CFLAGS -T "$LINK" -o "$OUT/hello.elf" "$BOOLEOS/sdk/hello.c" "$OUT/lib/booleos.o" "$OUT/lib/nosstdio.o" $LDLIBS
+    $CC $CFLAGS -T "$LINK" -o "$OUT/hello.bapp" "$BOOLEOS/sdk/hello.c" "$OUT/lib/booleos.o" "$OUT/lib/nosstdio.o" $LDLIBS
 fi
 
 # Balun's own test programs.
 for src in "$HERE"/tests/guests/*.c; do
     [ -f "$src" ] || continue
     name=$(basename "$src" .c)
-    $CC $CFLAGS -T "$LINK" -o "$OUT/$name.elf" "$src" "$OUT/lib/booleos.o" "$OUT/lib/nosstdio.o" $LDLIBS
+    $CC $CFLAGS -T "$LINK" -o "$OUT/$name.bapp" "$src" "$OUT/lib/booleos.o" "$OUT/lib/nosstdio.o" $LDLIBS
 done
 
 # Programs built by earlier BooleOS releases and the output they must print
@@ -67,8 +67,8 @@ fi
 # The ramfs image, with the names tools/Makefile gives the programs.
 set --
 for p in init spintest shell edit forktest selftest cat inputmon raster bigmem install doom; do
-    [ -f "$OUT/$p.elf" ] && set -- "$@" "$p=$OUT/$p.elf"
+    [ -f "$OUT/$p.bapp" ] && set -- "$@" "$p=$OUT/$p.bapp"
 done
 [ -f "$BOOLEOS/user/raster.apps" ] && set -- "$@" "raster.apps=$BOOLEOS/user/raster.apps"
 python3 "$BOOLEOS/tools/make_ramfs.py" "$OUT/ramfs.img" "$@" >/dev/null
-echo "guests: $(ls "$OUT"/*.elf | wc -l) programs and ramfs.img in $OUT"
+echo "guests: $(ls "$OUT"/*.bapp | wc -l) programs and ramfs.img in $OUT"

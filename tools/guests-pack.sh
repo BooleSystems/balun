@@ -7,7 +7,7 @@
 #
 # Makes OUT_DIR/balun-guests-X.Y.Z.zip (X.Y.Z = the BooleOS version, from
 # BOOLEOS_DIR/kernel/version.h) holding one directory, balun-guests-X.Y.Z/,
-# with ramfs.img, BooleOS's programs (*.elf), its license files and a
+# with ramfs.img, BooleOS's programs (*.bapp), its license files and a
 # README.txt with the commands to run them.
 set -eu
 
@@ -26,8 +26,8 @@ mkdir -p "$d"
 cp "$G/ramfs.img" "$d/"
 # BooleOS's programs only: Balun's own test programs (tests/guests) stay out
 here=$(cd "$(dirname "$0")/.." && pwd)
-for f in "$G"/*.elf; do
-    n=$(basename "$f" .elf)
+for f in "$G"/*.bapp; do
+    n=$(basename "$f" .bapp)
     [ -f "$here/tests/guests/$n.c" ] || cp "$f" "$d/"
 done
 cp "$BOOLEOS/LICENSE" "$BOOLEOS/COPYING" "$d/"
@@ -43,11 +43,11 @@ Their source code is there too (user/), under the licenses in LICENSE.
 Run them with Balun (https://github.com/BooleSystems/balun) from this
 directory. Raster, the BooleOS desktop, opens in a window:
 
-  balun --ramfs ramfs.img raster.elf
+  balun --ramfs ramfs.img raster.bapp
 
 The shell, with a directory standing in for the disk:
 
-  mkdir -p disk && balun --ramfs ramfs.img --disk disk shell.elf
+  mkdir -p disk && balun --ramfs ramfs.img --disk disk shell.bapp
 
 On Windows the same commands work with balun.exe.
 TXT

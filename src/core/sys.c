@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* balun/src/core/sys.c - the BooleOS system calls, answered on the host.
  *
- * Each call follows what kernel/syscall.c does in BooleOS 0.31: the same
+ * Each call follows what kernel/syscall.c does in BooleOS 1.0: the same
  * argument checks, the same return values (a failed call returns minus a
  * NOS_E* code, abi.h), the same text on the console.
  * Where the host has no counterpart (PCI, USB, network) the call
@@ -9,7 +9,7 @@
  * like QEMU's machine, see below). A call Balun cannot answer is
  * "unsupported": Balun says which call it was and stops, unless --lenient
  * is given. The framebuffer is a window (gui.c), or text mode without one.
- * Today every BooleOS 0.31 call is answered; --deny marks a call
+ * Today every BooleOS 1.0 call is answered; --deny marks a call
  * unsupported on purpose, to see whether a program needs it.
  */
 #include <stdio.h>
@@ -29,7 +29,7 @@
 
 static const char *const g_names[SYS_COUNT] = {
     [SYS_WRITE] = "write", [SYS_EXIT] = "exit", [SYS_YIELD] = "yield",
-    [SYS_GETPID] = "getpid", [SYS_READ] = "read", [SYS_UPTIME] = "uptime",
+    [SYS_GETPID] = "getpid", [SYS_READ] = "read",
     [SYS_MEMINFO] = "meminfo", [SYS_PS] = "ps", [SYS_KILL] = "kill",
     [SYS_EXEC] = "exec", [SYS_OPEN] = "open", [SYS_CLOSE] = "close",
     [SYS_READ_RAW] = "read_raw", [SYS_GOTOXY] = "gotoxy", [SYS_CLEAR] = "clear",
@@ -40,13 +40,15 @@ static const char *const g_names[SYS_COUNT] = {
     [SYS_CHDIR] = "chdir", [SYS_MKDIR] = "mkdir", [SYS_PIPE] = "pipe",
     [SYS_EXEC_PIPE] = "exec_pipe", [SYS_GETCWD] = "getcwd", [SYS_REBOOT] = "reboot",
     [SYS_SHUTDOWN] = "shutdown", [SYS_PCI_FIND] = "pci_find", [SYS_PAGEREF] = "pageref",
-    [SYS_UNLINK] = "unlink", [SYS_RMDIR] = "rmdir", [SYS_PING] = "ping",
+    [SYS_UNLINK] = "unlink", [SYS_RMDIR] = "rmdir",
     [SYS_USB_LIST] = "usb_list", [SYS_INPUT_EVENT] = "input_event",
     [SYS_FB_INFO] = "fb_info", [SYS_FB_TAKE] = "fb_take", [SYS_FB_BLIT] = "fb_blit",
     [SYS_CLOCK] = "clock", [SYS_ICMP_ECHO] = "icmp_echo", [SYS_SEEK] = "seek",
     [SYS_DISK_INFO] = "disk_info", [SYS_DISK_IO] = "disk_io",
     [SYS_DISK_FORMAT] = "disk_format", [SYS_BOOT_IMAGE] = "boot_image",
     [SYS_MEM_RESERVE] = "mem_reserve", [SYS_SLEEP] = "sleep",
+    [SYS_WAIT_STATUS] = "wait_status", [SYS_STAT] = "stat", [SYS_DIR_READ] = "dir_read",
+    [SYS_SPAWN] = "spawn", [SYS_SYSINFO] = "sysinfo", [SYS_RENAME] = "rename",
 };
 
 const char *sys_name(uint32_t num) {
@@ -70,11 +72,33 @@ static int put_u32(uint32_t uaddr, uint32_t v) {
     return 0;
 }
 
-/* copy_user_str() of the kernel: 63 characters at most, -1 on a bad page
-   (the callers return -EFAULT) */
+/* copy_user_str() of the kernel: 0, -EFAULT on a bad page, -ENAMETOOLONG
+   for a string of more than 255 bytes (never cut) */
 static int user_str(uint32_t uaddr, char out[USER_STR_MAX]) {
-    if (!uaddr) return -1;
-    return guest_str(uaddr, out, USER_STR_MAX);
+    int r = uaddr ? guest_str(uaddr, out, USER_STR_MAX) : -1;
+    return r == -2 ? -NOS_ENAMETOOLONG : r < 0 ? -NOS_EFAULT : 0;
+}
+
+/* the start of a keyboard read and its end, for wait_status(): a program
+   waiting for keys gets its Ctrl+C itself */
+static void input_mark(int reading) {
+    proc_ent_t *me = ptab_self();
+    if (me) me->input_ns = reading ? UINT64_MAX : host_now_ns();
+}
+
+/* copies a sized structure out, after user_struct_check() said it fits */
+static int put_struct(uint32_t uaddr, const void *src, uint32_t len) {
+    if (pages_prepare_write(uaddr, len) < 0) return -1;
+    memcpy((void *)(uintptr_t)uaddr, src, len);
+    return 0;
+}
+
+static int user_struct_check(uint32_t uaddr, uint32_t need) {
+    uint32_t size;
+    if (!guest_ptr_valid(uaddr, 4)) return -NOS_EFAULT;
+    memcpy(&size, (const void *)(uintptr_t)uaddr, 4);
+    if (size < need) return -NOS_EINVAL;
+    return guest_ptr_valid(uaddr, need) ? 0 : -NOS_EFAULT;
 }
 
 /* ── unsupported calls ────────────────────────────────────────── */
@@ -88,8 +112,8 @@ static uint32_t unsupported(uint32_t num) {
 
 /* ── console write / read ─────────────────────────────────────── */
 static uint32_t sys_write(uint32_t fd, uint32_t buf, uint32_t len) {
-    if (!buf) return E(EFAULT);
     if (len == 0) return 0;
+    if (!buf) return E(EFAULT);
     if (!guest_ptr_valid(buf, len)) return E(EFAULT);
     if ((fd == 1 || fd == 2) && g_self.stdout_redirect >= 0)
         fd = (uint32_t)g_self.stdout_redirect;
@@ -110,7 +134,8 @@ static uint32_t sys_write(uint32_t fd, uint32_t buf, uint32_t len) {
 }
 
 static uint32_t sys_read(uint32_t fd, uint32_t buf, uint32_t len) {
-    if (!buf || len == 0) return E(EINVAL);
+    if (len == 0) return 0;
+    if (!buf) return E(EFAULT);
     if (pages_prepare_write(buf, len) < 0) return E(EFAULT);
     if (fd == 0 && g_self.stdin_redirect >= 0)
         fd = (uint32_t)g_self.stdin_redirect;
@@ -125,7 +150,9 @@ static uint32_t sys_read(uint32_t fd, uint32_t buf, uint32_t len) {
     if (fd != 0) return E(EBADF);
     set_waiting(1);
     int raw = g_ptab->raw_mode_pid >= 0 && (uint32_t)g_ptab->raw_mode_pid == my_pid();
+    input_mark(1);
     int r = con_read_line((char *)(uintptr_t)buf, len, raw);
+    input_mark(0);
     set_waiting(0);
     return (uint32_t)r;
 }
@@ -258,27 +285,63 @@ static void exec_fail(const char *what, const char *name) {
 
 /* kernel/exec.c: finds, checks and starts a program. stdin_src/stdout_src
    are guest fds of the caller (exec_pipe) or -1. Returns the new pid. */
+int exec_missing(uint32_t req, const char **why) {
+    if (req & ~NOS_REQ_KNOWN) *why = "[EXEC] this program needs something this BooleOS does not have: ";
+    else if ((req & NOS_REQ_SCREEN) && !gui_active()) *why = "[EXEC] this program needs a graphical screen: ";
+    else return 0;   /* every computer Balun runs on has SSE2 */
+    return 1;
+}
+
+/* NAME.APP (any case) is an app directory: the program is the file for this
+   architecture inside it. 1 with out filled, 0 if name is not an app, -1 if
+   the path would be too long. */
+static int exec_app_path(const char *name, char out[USER_STR_MAX]) {
+    size_t n = strlen(name);
+    if (n < 5) return 0;
+    const char *t = name + n - 4;
+    if (t[0] != '.' || (t[1] | 32) != 'a' || (t[2] | 32) != 'p' || (t[3] | 32) != 'p') return 0;
+    if (n + 1 + strlen(APP_ARCH_FILE) >= USER_STR_MAX) return -1;
+    snprintf(out, USER_STR_MAX, "%s/%s", name, APP_ARCH_FILE);
+    return 1;
+}
+
 static uint32_t do_exec(const char *name, const char *arg, int stdin_src, int stdout_src) {
     uint8_t *data = NULL;
     uint32_t size = 0;
-    int r = fs_read_whole(name, &data, &size);
+    char app[USER_STR_MAX];
+    int is_app = exec_app_path(name, app);
+    if (is_app < 0) { exec_fail("[EXEC] not found: ", name); return E(EINVAL); }
+    int r = fs_read_whole(is_app ? app : name, &data, &size);
+    nos_stat_t st;
+    if (r == -NOS_ENOENT && is_app && fs_stat(name, &st) == 0 && st.type == NOS_FILE_DIR) {
+        exec_fail("[EXEC] no build for this computer in app: ", name);
+        return E(ENOEXEC);
+    }
     if (r == -NOS_ENOENT) { exec_fail("[EXEC] not found: ", name); return (uint32_t)r; }
     if (r < 0)            { exec_fail("[EXEC] program file is empty or too large: ", name); return (uint32_t)r; }
 
-    uint32_t maj = 0, min = 0;
-    int abi = elf_abi(data, size, &maj, &min);
-    if (abi == ABI_NO_NOTE) {
-        serial_log("[EXEC] warning: no BooleOS ABI note (built before 0.28?): %s\n", name);
-    } else if (abi == ABI_OK_OLDER) {
+    uint32_t maj = 0, min = 0, req = 0;
+    int abi = elf_abi_req(data, size, &maj, &min, &req);
+    const char *why;
+    if (abi >= 0 && exec_missing(req, &why)) {
+        exec_fail(why, name);
+        free(data);
+        return E(ENOEXEC);
+    }
+    if (abi == ABI_OK_OLDER) {
         serial_log("[EXEC] warning: built for an older BooleOS ABI: %s (%u.%u)\n", name, maj, min);
     } else if (abi == ABI_TOO_NEW) {
         con_color(C_LIGHT_RED, C_BLACK);
-        con_puts("[EXEC] this program needs BooleOS ");
+        con_puts("[EXEC] this program needs a newer BooleOS (ABI ");
         con_put_dec(maj); con_puts("."); con_put_dec(min);
-        con_puts(" or later: ");
+        con_puts("): ");
         con_puts(name);
         con_puts("\n");
         con_color(C_LIGHT_GREY, C_BLACK);
+        free(data);
+        return E(ENOEXEC);
+    } else if (abi == ABI_TOO_OLD || abi == ABI_MISSING) {
+        exec_fail("[EXEC] this program is from an old version of BooleOS, recompile it: ", name);
         free(data);
         return E(ENOEXEC);
     } else if (abi != ABI_OK) {
@@ -359,17 +422,24 @@ static uint32_t do_exec(const char *name, const char *arg, int stdin_src, int st
 }
 
 
+/* exec()'s argument: 0 (none), or a string of at most 255 bytes */
+static int user_arg(uint32_t uarg, char out[EXEC_ARG_MAX]) {
+    out[0] = '\0';
+    if (!uarg) return 0;
+    int r = guest_str(uarg, out, EXEC_ARG_MAX);
+    return r == -2 ? -NOS_E2BIG : r < 0 ? -NOS_EFAULT : 0;
+}
+
 static uint32_t sys_exec(uint32_t uname, uint32_t uarg) {
-    char name[USER_STR_MAX];
-    if (user_str(uname, name) < 0) return E(EFAULT);
-    char arg[EXEC_ARG_MAX] = "";
-    if (uarg) guest_str(uarg, arg, EXEC_ARG_MAX);
+    char name[USER_STR_MAX], arg[EXEC_ARG_MAX];
+    int r = user_str(uname, name);
+    if (r < 0) return (uint32_t)r;
+    r = user_arg(uarg, arg);
+    if (r < 0) return (uint32_t)r;
     return do_exec(name, arg, -1, -1);
 }
 
-static uint32_t sys_exec_pipe(uint32_t uname, uint32_t in_fd, uint32_t out_fd) {
-    char name[USER_STR_MAX];
-    if (user_str(uname, name) < 0) return E(EFAULT);
+static uint32_t spawn_with_fds(const char *name, const char *arg, uint32_t in_fd, uint32_t out_fd) {
     int in = -1, out = -1;
     if (in_fd != NO_FD) {
         if (in_fd < FD_BASE || !fs_get(in_fd)) return E(EBADF);
@@ -379,19 +449,75 @@ static uint32_t sys_exec_pipe(uint32_t uname, uint32_t in_fd, uint32_t out_fd) {
         if (out_fd < FD_BASE || !fs_get(out_fd)) return E(EBADF);
         out = (int)out_fd;
     }
-    return do_exec(name, "", in, out);
+    return do_exec(name, arg, in, out);
 }
 
+static uint32_t sys_exec_pipe(uint32_t uname, uint32_t in_fd, uint32_t out_fd) {
+    char name[USER_STR_MAX];
+    int r = user_str(uname, name);
+    if (r < 0) return (uint32_t)r;
+    return spawn_with_fds(name, "", in_fd, out_fd);
+}
+
+static uint32_t sys_spawn(uint32_t ureq) {
+    nos_spawn_t rq;
+    int bad = user_struct_check(ureq, sizeof rq);
+    if (bad) return (uint32_t)bad;
+    memcpy(&rq, (const void *)(uintptr_t)ureq, sizeof rq);
+    if (rq.flags || rq.reserved) return E(EINVAL);
+    if (!rq.name || (rq.name >> 32) || (rq.arg >> 32)) return E(EFAULT);
+    if (rq.stdin_fd < -1 || rq.stdout_fd < -1) return E(EBADF);
+    if (rq.stderr_fd != -1 && rq.stderr_fd != rq.stdout_fd) return E(EINVAL);
+    char name[USER_STR_MAX], arg[EXEC_ARG_MAX];
+    int r = user_str((uint32_t)rq.name, name);
+    if (r < 0) return (uint32_t)r;
+    r = user_arg((uint32_t)rq.arg, arg);
+    if (r < 0) return (uint32_t)r;
+    return spawn_with_fds(name, arg, (uint32_t)rq.stdin_fd, (uint32_t)rq.stdout_fd);
+}
+
+/* getarg(): the whole argument and its NUL, or -ERANGE */
 static uint32_t sys_getarg(uint32_t ubuf, uint32_t len) {
-    if (!ubuf || len == 0) return E(EINVAL);
-    uint32_t n = 0;
-    while (n < len - 1 && g_self.arg[n]) {
-        if (pages_prepare_write(ubuf + n, 1) < 0) return E(EFAULT);
-        *(char *)(uintptr_t)(ubuf + n) = g_self.arg[n];
-        n++;
-    }
-    if (pages_prepare_write(ubuf + n, 1) == 0) *(char *)(uintptr_t)(ubuf + n) = '\0';
+    if (!ubuf) return E(EFAULT);
+    uint32_t n = (uint32_t)strlen(g_self.arg);
+    if (len < n + 1) return E(ERANGE);
+    if (pages_prepare_write(ubuf, n + 1) < 0) return E(EFAULT);
+    memcpy((void *)(uintptr_t)ubuf, g_self.arg, n + 1);
     return n;
+}
+
+/* wait_status(): how a process ended, waiting for it unless NOHANG */
+static uint32_t sys_wait_status(uint32_t pid, uint32_t ust, uint32_t flags) {
+    if (flags & ~(NOS_WAIT_NOHANG | NOS_WAIT_CTRL_C)) return E(EINVAL);
+    if (pid == 0 || pid == my_pid()) return E(EINVAL);
+    int bad = user_struct_check(ust, sizeof(nos_wait_status_t));
+    if (bad) return (uint32_t)bad;
+    set_waiting(1);
+    for (;;) {
+        nos_wait_status_t st = { sizeof st, pid, 0, 0 };
+        ptab_lock();
+        ptab_sweep();
+        proc_ent_t *e = ptab_by_pid(pid);
+        int known = e ? 0 : ptab_exit_record(pid, &st.how, &st.code);
+        /* a program that reads the keyboard itself gets its own Ctrl+C */
+        uint64_t read_at = e ? e->input_ns : 0;
+        int reader = e && ((read_at && (read_at == UINT64_MAX || host_now_ns() - read_at < 100000000ull)) ||
+                           g_ptab->raw_mode_pid == (int)pid);
+        ptab_unlock();
+        if (!e) {
+            set_waiting(0);
+            if (!known) return E(ESRCH);
+            if (put_struct(ust, &st, sizeof st) < 0) return E(EFAULT);
+            return 1;
+        }
+        if (flags & NOS_WAIT_NOHANG) { set_waiting(0); return 0; }
+        if ((flags & NOS_WAIT_CTRL_C) && !reader && con_take_ctrl_c()) {
+            con_puts("^C\n");
+            sys_kill(pid);
+            continue;
+        }
+        host_sleep_ms(2);
+    }
 }
 
 static uint32_t sys_set_raw_mode(uint32_t enable) {
@@ -405,7 +531,8 @@ static uint32_t sys_set_raw_mode(uint32_t enable) {
 /* ── files ────────────────────────────────────────────────────── */
 static uint32_t sys_open_create(uint32_t uname, int create) {
     char name[USER_STR_MAX];
-    if (!uname || user_str(uname, name) < 0) return E(EFAULT);
+    int r = user_str(uname, name);
+    if (r < 0) return (uint32_t)r;
     return (uint32_t)(create ? fs_create(name) : fs_open(name));
 }
 
@@ -416,7 +543,8 @@ static uint32_t sys_close(uint32_t fd) {
 
 static uint32_t sys_readdir(uint32_t upath) {
     char path[USER_STR_MAX] = "";
-    if (upath && user_str(upath, path) < 0) return E(EFAULT);
+    int r = upath ? user_str(upath, path) : 0;
+    if (r < 0) return (uint32_t)r;
     return (uint32_t)fs_readdir(path);
 }
 
@@ -432,8 +560,8 @@ static uint32_t sys_write_file(uint32_t fd, uint32_t ubuf, uint32_t len) {
 
 static uint32_t sys_path_call(uint32_t upath, int which) {
     char path[USER_STR_MAX];
-    if (!upath || user_str(upath, path) < 0) return E(EFAULT);
-    int r;
+    int r = user_str(upath, path);
+    if (r < 0) return (uint32_t)r;
     switch (which) {
     case SYS_CHDIR: r = fs_chdir(path); break;
     case SYS_MKDIR: r = fs_mkdir(path); break;
@@ -446,6 +574,7 @@ static uint32_t sys_path_call(uint32_t upath, int which) {
 static uint32_t sys_getcwd(uint32_t ubuf, uint32_t len) {
     if (!ubuf || len == 0) return E(EINVAL);
     if (!guest_ptr_valid(ubuf, len)) return E(EFAULT);
+    fs_sync_cwd();
     uint32_t n = (uint32_t)strlen(g_cwd);
     if (n + 1 > len) return E(ERANGE);
     if (pages_prepare_write(ubuf, n + 1) < 0) return E(EFAULT);
@@ -463,6 +592,56 @@ static uint32_t sys_pipe(uint32_t ufds) {
     return 0;
 }
 
+static uint32_t sys_stat(uint32_t upath, uint32_t ust) {
+    if (!upath) return E(EFAULT);
+    int bad = user_struct_check(ust, sizeof(nos_stat_t));
+    if (bad) return (uint32_t)bad;
+    char path[USER_STR_MAX];
+    int r = user_str(upath, path);
+    if (r < 0) return (uint32_t)r;
+    nos_stat_t st = { sizeof st, 0, 0, 0, 0 };
+    r = fs_stat(path, &st);
+    if (r < 0) return (uint32_t)r;
+    return put_struct(ust, &st, sizeof st) < 0 ? E(EFAULT) : 0;
+}
+
+static uint32_t sys_dir_read(uint32_t upath, uint32_t index, uint32_t uent) {
+    int bad = user_struct_check(uent, sizeof(nos_dirent_t));
+    if (bad) return (uint32_t)bad;
+    char path[USER_STR_MAX] = "";
+    int r = upath ? user_str(upath, path) : 0;
+    if (r < 0) return (uint32_t)r;
+    nos_dirent_t ent;
+    memset(&ent, 0, sizeof ent);
+    ent.size = sizeof ent;
+    r = fs_dir_read(path, index, &ent);
+    if (r != 1) return (uint32_t)r;
+    return put_struct(uent, &ent, sizeof ent) < 0 ? E(EFAULT) : 1;
+}
+
+static uint32_t sys_rename(uint32_t uold, uint32_t unew) {
+    char from[USER_STR_MAX], to[USER_STR_MAX];
+    int r = user_str(uold, from);
+    if (r < 0) return (uint32_t)r;
+    r = user_str(unew, to);
+    if (r < 0) return (uint32_t)r;
+    return (uint32_t)fs_rename(from, to);
+}
+
+/* sysinfo(): meminfo()'s numbers in bytes (see sys_meminfo) */
+static uint32_t sys_sysinfo(uint32_t uinfo) {
+    int bad = user_struct_check(uinfo, sizeof(nos_sysinfo_t));
+    if (bad) return (uint32_t)bad;
+    uint32_t used = 0;
+    ptab_lock();
+    for (int i = 0; i < PROCESS_MAX; i++) if (g_ptab->p[i].used) used += g_ptab->p[i].pages;
+    ptab_unlock();
+    uint32_t total = 28672 + 12;
+    nos_sysinfo_t si = { sizeof si, (uint32_t)ptab_count(), PROCESS_MAX, 4096,
+                         32768ull * 4096, (used < total ? total - used : 0) * 4096ull, 1u << 20 };
+    return put_struct(uinfo, &si, sizeof si) < 0 ? E(EFAULT) : 0;
+}
+
 /* ── input ────────────────────────────────────────────────────── */
 static uint32_t sys_input_event(uint32_t uev, uint32_t flags) {
     if (pages_prepare_write(uev, sizeof(input_event_t)) < 0) return E(EFAULT);
@@ -471,6 +650,7 @@ static uint32_t sys_input_event(uint32_t uev, uint32_t flags) {
     int block = (flags & INPUT_EV_BLOCK) != 0, r;
     input_event_t ev;
     set_waiting(1);
+    input_mark(1);
     if (!gui_active()) {
         r = con_input_event(&ev, block ? -1 : 0, 1);
     } else {
@@ -484,6 +664,7 @@ static uint32_t sys_input_event(uint32_t uev, uint32_t flags) {
             if (r < 0) host_sleep_ms(10);
         }
     }
+    input_mark(0);
     set_waiting(0);
     if (r <= 0) return 0;
     memcpy((void *)(uintptr_t)uev, &ev, sizeof(ev));
@@ -491,14 +672,9 @@ static uint32_t sys_input_event(uint32_t uev, uint32_t flags) {
 }
 
 /* Time since the session started, in whole 10 ms ticks like the kernel's
-   100 Hz timer. uptime and clock read the same tick count, so a program
-   that compares them (the selftest does) sees them agree. */
+   100 Hz timer.  */
 static uint64_t ticks_now(void) {
     return (host_now_ns() - g_ptab->start_ns) / 10000000ull;
-}
-
-static uint32_t sys_uptime(void) {
-    return (uint32_t)ticks_now();
 }
 
 /* SYS_CLOCK: nanoseconds since the session started, in whole ticks like
@@ -685,15 +861,17 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
     case SYS_YIELD:        host_yield(); return 0;
     case SYS_GETPID:       return my_pid();
     case SYS_READ:         return sys_read(a, b, c);
-    case SYS_UPTIME:       return sys_uptime();
     case SYS_MEMINFO:      return sys_meminfo(a, b, c);
     case SYS_PS:           return sys_ps();
     case SYS_KILL:         return sys_kill(a);
     case SYS_EXEC:         r = sys_exec(a, b); break;
     case SYS_OPEN:         return sys_open_create(a, 0);
     case SYS_CLOSE:        return sys_close(a);
-    case SYS_READ_RAW:     { set_waiting(1); r = con_read_raw(); set_waiting(0); return r; }
-    case SYS_GOTOXY:       con_gotoxy(a & 0xFF, b & 0xFF); return 0;
+    case SYS_READ_RAW:     { set_waiting(1); input_mark(1); r = con_read_raw(); input_mark(0); set_waiting(0); return r; }
+    case SYS_GOTOXY:
+        if (a > 79 || b > 24) return E(EINVAL);   /* off the 80 by 25 screen */
+        con_gotoxy(a, b);
+        return 0;
     case SYS_CLEAR:        con_clear(); return 0;
     case SYS_GETARG:       return sys_getarg(a, b);
     case SYS_KBD_FLUSH:    con_flush_input(); gui_flush_events(); return 0;
@@ -717,8 +895,7 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
     case SYS_GETCWD:       return sys_getcwd(a, b);
     case SYS_REBOOT:
     case SYS_SHUTDOWN:     session_end(0);
-    case SYS_PCI_FIND:     return sys_pci_find(a, b);
-    case SYS_PING:         return (uint32_t)-1;         /* icmp_ping(): -1, no network card */
+    case SYS_PCI_FIND:     return (a > 0xFFFF || b > 0xFFFF) ? E(EINVAL) : sys_pci_find(a, b);
     case SYS_USB_LIST:     con_puts("no USB controller\n"); return E(ENODEV);
     case SYS_INPUT_EVENT:  return sys_input_event(a, b);
     case SYS_FB_INFO:      return gui_fb_info(a);      /* -ENODEV in text mode */
@@ -734,13 +911,19 @@ uint32_t core_syscall(uint32_t num, uint32_t a, uint32_t b, uint32_t c, void *ct
     case SYS_BOOT_IMAGE:   return sys_boot_image(a, b, c);
     case SYS_MEM_RESERVE:  return guest_mem_reserve(a);
     case SYS_SLEEP:        return sys_sleep(a);
+    case SYS_WAIT_STATUS:  return sys_wait_status(a, b, c);
+    case SYS_STAT:         return sys_stat(a, b);
+    case SYS_DIR_READ:     return sys_dir_read(a, b, c);
+    case SYS_SPAWN:        r = sys_spawn(a); break;
+    case SYS_SYSINFO:      return sys_sysinfo(a);
+    case SYS_RENAME:       return sys_rename(a, b);
     default:
         /* like the kernel: -ENOSYS, and a line in the serial log only */
         serial_log("[SYSCALL] unknown number: %u (pid %u)\n", num, my_pid());
         return E(ENOSYS);
     }
 
-    /* exec / exec_pipe: in the new process, jump to the program's entry
+    /* exec / exec_pipe / spawn: in the new process, jump to the program's entry
        with a fresh stack and clear registers, like a newly spawned task */
     if (g_exec_jump) {
         g_exec_jump = 0;

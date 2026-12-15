@@ -5,10 +5,10 @@
 # The BooleOS release whose programs (Raster, the shell, edit) the package
 # installs for the app menu: tools/booleos-release.sh, checked by
 # tools/packaging.py
-%global booleos_version 0.34.0
+%global booleos_version 1.0.0-rc.1
 
 Name:           balun
-Version:        0.6.0
+Version:        0.7.0
 Release:        1%{?dist}
 Summary:        Run BooleOS programs on Linux
 # Balun; the BooleOS programs are GPL-3.0-or-later with a system call
@@ -77,6 +77,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/balun-*.desktop
 %{_datadir}/icons/hicolor/scalable/apps/balun-*.svg
 
 %changelog
+* Tue Dec 15 2026 BooleSystems <theshannondev@gmail.com> - 0.7.0-1
+- Balun 0.7.0, see CHANGELOG.md
+
 * Mon Dec 14 2026 BooleSystems <theshannondev@gmail.com> - 0.6.0-1
 - Balun 0.6.0, see CHANGELOG.md
 
