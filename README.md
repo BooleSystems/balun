@@ -1,5 +1,7 @@
 # Balun
 
+**English** | [Português](translations/README.pt-BR.md) | [Español](translations/README.es.md) | [简体中文](translations/README.zh-CN.md) | [हिन्दी](translations/README.hi.md) | [Français](translations/README.fr.md)
+
 Balun runs BooleOS programs on Linux and Windows. It loads a BooleOS i686
 ELF program into an ordinary process of the host and answers its system
 calls (`int 0x80`) itself, so a program built for BooleOS runs in a terminal
