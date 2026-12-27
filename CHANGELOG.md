@@ -4,8 +4,8 @@
 
 ### Added
 
-- `README.md` in Portuguese, Spanish, Simplified Chinese, Hindi and French, in
-  `translations/`.
+- `README.md` and `CHANGELOG.md` in Portuguese, Spanish, Simplified Chinese,
+  Hindi and French, in `translations/`.
 
 ## [0.7.0] - the BooleOS 1.0 ABI
 
